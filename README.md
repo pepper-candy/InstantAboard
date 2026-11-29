@@ -149,5 +149,9 @@ npm run build
 `preprocess` builds taxi stands, ferry piers, and tram packs. `prebuild` also simplifies route shapes.
 
 ## License
+The hkbus route/stop index remains GPL-2.0.
 
-Application code is MIT. The hkbus route/stop index remains GPL-2.0.
+## Copy Right
+© 2026 Pepper Candy. All rights reserved.
+
+Unauthorized copying, modification, distribution, or use of this software, via any medium, is strictly prohibited.

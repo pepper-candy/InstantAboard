@@ -151,7 +151,7 @@ npm run build
 ## License
 The hkbus route/stop index remains GPL-2.0.
 
-## Copy Right
+## Copyright
 © 2026 Pepper Candy. All rights reserved.
 
 Unauthorized copying, modification, distribution, or use of this software, via any medium, is strictly prohibited.

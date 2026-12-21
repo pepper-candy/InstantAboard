@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { IconBoard, IconMoon, IconPlus, IconSun } from "./Icons";
-import { openLayer } from "@/lib/backLayer";
 import { useApp } from "./Providers";
 
 const HOLD_MS = 5000;
@@ -14,7 +13,7 @@ type Badge = { x: number; y: number; kind: "dev" | "norm" };
 
 export function NavBar() {
   const pathname = usePathname();
-  const { settings, toggleLang, toggleTheme, devOn, devArmed, armDev, confirmDev, cancelDev, exitDev, adding, setAdding, goHome } =
+  const { settings, toggleLang, toggleTheme, devOn, devArmed, armDev, confirmDev, cancelDev, exitDev, adding, goHome, openWatchboardSearch } =
     useApp();
   const home = pathname === "/" && !adding;
   const add = pathname.startsWith("/add") || adding;
@@ -114,10 +113,7 @@ export function NavBar() {
             return;
           }
           e.preventDefault();
-          if (!adding) {
-            openLayer(() => setAdding(false), "search");
-            setAdding(true);
-          }
+          openWatchboardSearch();
         }}
       >
         <IconPlus className="icon-lg" />

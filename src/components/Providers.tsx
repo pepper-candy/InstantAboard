@@ -4,7 +4,7 @@
  * App-wide state: db, pins, ETAs, GPS, settings, develop mode.
  * Every screen reads this via `useApp()`.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useDb } from "@/hooks/useDb";
 import { useEtas } from "@/hooks/useEtas";
 import { useGeo } from "@/hooks/useGeo";
@@ -15,6 +15,7 @@ import { GpsToast } from "./GpsToast";
 import { LaunchOverlay } from "./LaunchOverlay";
 import { OfflineToast } from "./OfflineToast";
 import { WatchboardUpdate } from "./WatchboardUpdate";
+import { ensureSearchLayer, getTopLayer, hasLayer } from "@/lib/backLayer";
 import { DEV_OFF, loadDev, saveDev, type DevPinMode, type DevState } from "@/lib/devMode";
 import { HANG_HAU, type LatLng } from "@/lib/geo";
 import { clampToServiceBounds } from "@/lib/mapBounds";
@@ -63,6 +64,8 @@ type AppCtx = {
   setAdding: (on: boolean) => void;
   goHome: () => void;
   homeSeq: number;
+  openWatchboardSearch: () => void;
+  searchSeq: number;
 };
 
 const Ctx = createContext<AppCtx | null>(null);
@@ -129,9 +132,34 @@ export function Providers({ children }: { children: ReactNode }) {
   const { pos, denied: gpsDenied, requestPos } = useGeo(!pinSpot);
   const [adding, setAdding] = useState(false);
   const [homeSeq, setHomeSeq] = useState(0);
+  const [searchSeq, setSearchSeq] = useState(0);
+  const plusGen = useRef(0);
   const goHome = useCallback(() => {
+    plusGen.current += 1;
     setAdding(false);
     setHomeSeq((n) => n + 1);
+  }, []);
+  const openWatchboardSearch = useCallback(() => {
+    // Search already showing on the watchboard — not parked under detail/peek.
+    if (adding && getTopLayer() === "search" && !hasLayer("detail") && !hasLayer("peek")) return;
+    const gen = ++plusGen.current;
+    const reopen = adding;
+    ensureSearchLayer(() => setAdding(false));
+    setSearchSeq((n) => n + 1);
+    if (!reopen) {
+      setAdding(true);
+      return;
+    }
+    // Unmount AddFlow for a fresh query, then reopen so the watchboard fade runs.
+    // Layer is already search (opened in this click for CloseWatcher).
+    setAdding(false);
+    window.setTimeout(() => {
+      if (plusGen.current !== gen) return;
+      setAdding(true);
+    }, 0);
+  }, [adding]);
+  useEffect(() => () => {
+    plusGen.current += 1;
   }, []);
   const origin = pinSpot ?? pos ?? HANG_HAU;
   const requestHere = useCallback((opts?: PositionOptions): Promise<LatLng | null> => {
@@ -189,6 +217,8 @@ export function Providers({ children }: { children: ReactNode }) {
       setAdding,
       goHome,
       homeSeq,
+      openWatchboardSearch,
+      searchSeq,
     }),
     [
       db,
@@ -229,6 +259,8 @@ export function Providers({ children }: { children: ReactNode }) {
       adding,
       goHome,
       homeSeq,
+      openWatchboardSearch,
+      searchSeq,
     ],
   );
 

@@ -148,6 +148,68 @@ export function hasLayer(tag: LayerTag): boolean {
   return stack.some((entry) => entry.tag === tag);
 }
 
+function isOverlay(tag: LayerTag): boolean {
+  return tag === "search" || tag === "peek" || tag === "detail";
+}
+
+/**
+ * Make the overlay stack exactly one search layer, keeping filter below.
+ * Does not run previous overlay onClose (caller clears matching React state).
+ * Reuses one leftover history entry when overlays already occupied history, so
+ * this never history.go()s and pushState()s in the same turn.
+ */
+export function ensureSearchLayer(onClose: () => void): void {
+  const overlays = stack.filter((entry) => isOverlay(entry.tag));
+  const top = stack[stack.length - 1];
+  if (overlays.length === 1 && overlays[0]?.tag === "search" && top?.tag === "search") {
+    const current = overlays[0];
+    current.onClose = onClose;
+    if (current.watcher) {
+      current.watcher.onclose = () => {
+        if (!removeEntry(current)) return;
+        onClose();
+        bump();
+      };
+    }
+    return;
+  }
+
+  const hist = overlays.filter((entry) => !entry.watcher).length;
+  const keep = stack.filter((entry) => !isOverlay(entry.tag));
+  for (const entry of overlays) {
+    if (entry.watcher) {
+      entry.watcher.onclose = null;
+      entry.watcher.destroy();
+    }
+  }
+  stack.splice(0, stack.length, ...keep);
+
+  const watcher = makeWatcher();
+  const entry: Entry = { tag: "search", onClose, watcher };
+  if (watcher) {
+    watcher.onclose = () => {
+      if (!removeEntry(entry)) return;
+      onClose();
+      bump();
+    };
+    stack.push(entry);
+    bump();
+    return;
+  }
+
+  bindPop();
+  if (hist === 0) {
+    const n = (typeof history.state?.iaLayer === "number" ? history.state.iaLayer : 0) + 1;
+    history.pushState({ ...history.state, iaLayer: n }, "");
+  } else if (hist > 1) {
+    // history.go fires one popstate, not one per dropped entry.
+    ignorePop += 1;
+    history.go(-(hist - 1));
+  }
+  stack.push(entry);
+  bump();
+}
+
 export function subscribeLayers(onStoreChange: () => void): () => void {
   listeners.add(onStoreChange);
   return () => listeners.delete(onStoreChange);

@@ -117,6 +117,7 @@ export function Board() {
     adding,
     setAdding,
     homeSeq,
+    searchSeq,
     devOn,
     devPin,
     devPinMode,
@@ -270,6 +271,15 @@ export function Board() {
     setSelected([]);
     setAdding(false);
   }, [homeSeq, setAdding]);
+
+  useLayoutEffect(() => {
+    if (!searchSeq) return;
+    lastRouteRef.current = null;
+    setSearchLeave(null);
+    setOpenId(null);
+    setDraft(null);
+    setSelected([]);
+  }, [searchSeq]);
 
   const peekStationId =
     selected[0]?.kind === "station" || selected[0]?.kind === "lrt" ? selected[0].id : null;
@@ -1499,8 +1509,8 @@ export function Board() {
     searchChrome === "ready" ||
     searchChrome === "shrink" ||
     (!mobileUi && showSearch);
-  // Overlay is search↔detail only (shrink, leave, or search→detail). + over an
-  // already-open route is a normal search open — fade the route, then add-flow-in.
+  // Overlay is search↔detail only (shrink, leave, or search→detail). + leaves
+  // detail/peek for the watchboard, then opens search as a normal + from home.
   const searchCross = Boolean(
     searchLeave ||
       searchChrome === "shrink" ||

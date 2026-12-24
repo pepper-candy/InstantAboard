@@ -28,9 +28,10 @@ import { tramHoursAtStop } from "@/lib/tramHours";
 import { ETA_POLL_MS, sameArrivals } from "@/hooks/useEtas";
 import { useRouteFleet } from "@/hooks/useRouteFleet";
 import { navClipTop } from "@/lib/sheetScroll";
+import { hktYmd } from "@/lib/time";
 import { estimateVehicle, isRoadFleet, pathUpTo } from "@/lib/vehicle";
 import type { LatLng } from "@/lib/geo";
-import type { Arrival, Lang, Pin } from "@/lib/types";
+import type { Arrival, Lang, Pin, RouteListEntry } from "@/lib/types";
 import { EtaStrip, rankDests, TowardDests } from "./EtaStrip";
 import { FilterChips } from "./FilterChips";
 import { MtrHours } from "./MtrHours";
@@ -41,6 +42,14 @@ import { useApp } from "./Providers";
 
 function pinKeyOf(pin: Pick<Pin, "routeId" | "company" | "stopId" | "stopSeq">): string {
   return `${pin.routeId}:${pin.company}:${pin.stopId}:${pin.stopSeq}`;
+}
+
+/** Boarding fare for a stop, or null when hkbus has none (last stop, MTR, tram, …). */
+function boardingFare(route: RouteListEntry, company: string, stopSeq: number, holidays: string[]): string | null {
+  const table = company === "nlb" && holidays.includes(hktYmd()) ? route.faresHoliday : route.fares;
+  const raw = table?.[stopSeq];
+  if (!raw) return null;
+  return raw.includes(".") ? `$${raw}` : `$${raw}.0`;
 }
 
 export function RouteSheet({
@@ -585,6 +594,7 @@ export function RouteSheet({
             (row.activeSeq < 0
               ? row.routeId === (viewing?.routeId ?? pin.routeId)
               : row.activeSeq === (viewing?.stopSeq ?? pin.stopSeq));
+          const fare = on ? boardingFare(route, pin.company, row.activeSeq, db?.holidays ?? []) : null;
           return (
             <button
               key={`${id}-${index}`}
@@ -595,7 +605,11 @@ export function RouteSheet({
             >
               <span className="dest">{nameOf(settings.lang, stop?.name)}</span>
               {on ? (
-                <span className={`stop-mark${etaLoading ? " is-loading" : ""}`} aria-hidden />
+                etaLoading || !fare ? (
+                  <span className={`stop-mark${etaLoading ? " is-loading" : ""}`} aria-hidden />
+                ) : (
+                  <span className="stop-seq">{fare}</span>
+                )
               ) : (
                 <span className="stop-seq">{index + 1}</span>
               )}

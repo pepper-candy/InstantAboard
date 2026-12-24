@@ -58,6 +58,6 @@ export function addIaRouteOverlayLayer(gl: MaplibreMap, layer: LayerSpecificatio
       }
     }
     gl.addLayer(layer, beforeId);
+    promoteIaRouteOverlayLayers(gl);
   }
-  promoteIaRouteOverlayLayers(gl);
 }

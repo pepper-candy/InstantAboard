@@ -608,7 +608,7 @@ export function RouteSheet({
                 etaLoading || !fare ? (
                   <span className={`stop-mark${etaLoading ? " is-loading" : ""}`} aria-hidden />
                 ) : (
-                  <span className="stop-seq">{fare}</span>
+                  <span className="stop-fare">{fare}</span>
                 )
               ) : (
                 <span className="stop-seq">{index + 1}</span>

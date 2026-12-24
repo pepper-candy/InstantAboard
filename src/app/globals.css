@@ -2049,6 +2049,18 @@ button.add-station-name {
   font-variant-numeric: tabular-nums;
 }
 
+.stop-fare {
+  margin-left: auto;
+  flex: none;
+  background: var(--ink);
+  color: var(--bg);
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .veh-pin {
   width: 30px;
   height: 30px;

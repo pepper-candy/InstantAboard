@@ -2652,12 +2652,16 @@ html[data-theme="light"] .eta-branch {
   transition:
     opacity 280ms ease,
     padding 280ms ease,
-    gap 280ms ease;
+    gap 280ms ease,
+    min-height 280ms ease;
 }
 
 .offline-toast.is-icon {
   padding: 10px;
   gap: 0;
+  min-width: 38px;
+  min-height: 38px;
+  justify-content: center;
 }
 
 .offline-toast-icon {
@@ -3109,18 +3113,22 @@ html[data-lang="en"] .launch-status .launch-zh {
   gap: 1px;
   min-width: 0;
   max-width: min(280px, 70vw);
+  max-height: 3.2em;
   overflow: hidden;
   opacity: 1;
   transition:
     max-width 280ms ease,
+    max-height 280ms ease,
     opacity 280ms ease,
     margin 280ms ease;
 }
 
 .offline-toast.is-icon .incident-toast-copy {
   max-width: 0;
+  max-height: 0;
   opacity: 0;
   margin: 0;
+  padding: 0;
 }
 
 .incident-toast-copy > span:first-child {

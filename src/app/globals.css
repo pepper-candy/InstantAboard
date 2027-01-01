@@ -2345,6 +2345,38 @@ html[data-theme="dark"] .sim-estimate {
   color: #fff;
 }
 
+.clear-starred {
+  margin: 18px 2px 0;
+}
+
+.clear-starred-btn {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  line-height: 1.35;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: color-mix(in srgb, var(--muted) 42%, transparent);
+  cursor: pointer;
+  transition: color 0.18s ease, text-decoration-color 0.18s ease;
+}
+
+.clear-starred-btn.is-armed {
+  color: var(--danger);
+  text-decoration-color: color-mix(in srgb, var(--danger) 55%, transparent);
+}
+
+.clear-starred + .sources {
+  margin-top: 6px;
+}
+
 .sources {
   margin: 18px 2px 8px;
   font-size: 0.68rem;

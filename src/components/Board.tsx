@@ -39,6 +39,7 @@ import { EtaStrip } from "./EtaStrip";
 import { FerryBoard } from "./FerryBoard";
 import { FilterChips } from "./FilterChips";
 import { LrtLogo, MtrLogo } from "./Icons";
+import { ClearStarred } from "./ClearStarred";
 import { DataSources } from "./DataSources";
 import { PinCard } from "./PinCard";
 import { RouteSheet } from "./RouteDetail";
@@ -113,6 +114,7 @@ export function Board() {
     settings,
     setFilter,
     removePin,
+    clearAllPins,
     movePin,
     pos,
     gpsDenied,
@@ -2014,7 +2016,14 @@ export function Board() {
                     {outServicePins.map((pin) => renderWatchPin(pin, "out"))}
                   </>
                 )}
-                {pinsReady && filter === "all" ? <DataSources lang={settings.lang} /> : null}
+                {pinsReady && filter === "all" ? (
+                  <>
+                    {pins.some((pin) => !isTutorialDummy(pin.id)) ? (
+                      <ClearStarred lang={settings.lang} onClear={clearAllPins} />
+                    ) : null}
+                    <DataSources lang={settings.lang} />
+                  </>
+                ) : null}
               </div>
             )}
               </>

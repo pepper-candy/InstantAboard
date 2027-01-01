@@ -36,6 +36,7 @@ type AppCtx = {
   pinsReady: boolean;
   addPin: (pin: Pin) => void;
   removePin: (id: string) => void;
+  clearAllPins: () => void;
   restorePin: (pin: Pin, index: number) => void;
   movePin: (from: number, to: number) => void;
   updatePinStop: (id: string, stopId: string, stopSeq: number, auto?: boolean) => void;
@@ -173,7 +174,7 @@ export function Providers({ children }: { children: ReactNode }) {
     if (pinSpot) return Promise.resolve(pinSpot);
     return requestPos(opts);
   }, [pinSpot, requestPos]);
-  const { pins, ready, addPin, removePin, restorePin, movePin, updatePinStop, updatePin, applyWatchboardSeeds, watchboardUpdatePending } = usePins(
+  const { pins, ready, addPin, removePin, clearAllPins, restorePin, movePin, updatePinStop, updatePin, applyWatchboardSeeds, watchboardUpdatePending } = usePins(
     db,
     settings.seeded,
     markSeeded,
@@ -195,6 +196,7 @@ export function Providers({ children }: { children: ReactNode }) {
       pinsReady: ready,
       addPin,
       removePin,
+      clearAllPins,
       restorePin,
       movePin,
       updatePinStop,
@@ -242,6 +244,7 @@ export function Providers({ children }: { children: ReactNode }) {
       ready,
       addPin,
       removePin,
+      clearAllPins,
       restorePin,
       movePin,
       updatePinStop,

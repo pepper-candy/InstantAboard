@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useIncidents } from "@/hooks/useIncidents";
 import { t } from "@/lib/i18n";
 import {
@@ -10,7 +11,7 @@ import {
   type Incident,
 } from "@/lib/incidents";
 import type { Lang } from "@/lib/types";
-import { IconAlert, IconX } from "./Icons";
+import { IconAlert } from "./Icons";
 
 const FADE_MS = 280;
 
@@ -19,6 +20,11 @@ export function IncidentToast({ lang }: { lang: Lang }) {
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState(false);
   const [hiding, setHiding] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (items.length) {
@@ -62,7 +68,12 @@ export function IncidentToast({ lang }: { lang: Lang }) {
           </span>
         </button>
       ) : null}
-      {open ? <IncidentPanel lang={lang} items={items} onClose={() => setOpen(false)} /> : null}
+      {mounted && open
+        ? createPortal(
+            <IncidentPanel lang={lang} items={items} onClose={() => setOpen(false)} />,
+            document.body,
+          )
+        : null}
     </>
   );
 }
@@ -77,15 +88,16 @@ function IncidentPanel({
   onClose: () => void;
 }) {
   return (
-    <div className="incident-panel" role="dialog" aria-modal="true" aria-labelledby="incident-panel-title">
-      <div className="incident-panel-card">
-        <div className="incident-panel-head">
-          <h2 id="incident-panel-title">{t(lang, "What's happening", "最新交通消息")}</h2>
-          <button type="button" className="incident-panel-x" aria-label={t(lang, "Close", "關閉")} onClick={onClose}>
-            <IconX className="icon-md" />
-          </button>
-        </div>
-        <div className="incident-panel-list">
+    <div
+      className="watch-update"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="incident-panel-title"
+      onClick={onClose}
+    >
+      <div className="watch-update-card" onClick={(e) => e.stopPropagation()}>
+        <h2 id="incident-panel-title">{t(lang, "What's happening", "最新交通消息")}</h2>
+        <div className="watch-update-list">
           {items.length === 0 ? (
             <p className="muted">{t(lang, "No current notices.", "暫時沒有通告。")}</p>
           ) : (
@@ -105,6 +117,9 @@ function IncidentPanel({
             "來源：運輸署特別交通消息；港鐵（DATA.GOV.HK）。",
           )}
         </p>
+        <button type="button" className="update-map-toast-btn" onClick={onClose}>
+          {t(lang, "Understood", "明白")}
+        </button>
       </div>
     </div>
   );

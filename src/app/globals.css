@@ -3075,70 +3075,19 @@ html[data-lang="en"] .launch-status .launch-zh {
   flex-direction: column;
   gap: 1px;
   min-width: 0;
+  max-width: min(280px, 70vw);
+}
+
+.incident-toast-copy > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .incident-toast-src {
   font-size: 11px;
   font-weight: 600;
   opacity: 0.88;
-}
-
-.incident-panel {
-  position: fixed;
-  inset: 0;
-  z-index: 2500;
-  background: color-mix(in srgb, #000 46%, transparent);
-  display: grid;
-  place-items: center;
-  padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
-}
-
-.incident-panel-card {
-  width: min(440px, 100%);
-  max-height: min(80dvh, 640px);
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  background: var(--bg-elev);
-  color: var(--ink);
-  border-radius: 18px;
-  box-shadow: var(--shadow);
-  padding: 18px 16px 16px;
-}
-
-.incident-panel-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.incident-panel-head h2 {
-  margin: 0;
-  font-size: 1.05rem;
-  font-weight: 800;
-  line-height: 1.25;
-}
-
-.incident-panel-x {
-  flex: none;
-  width: 36px;
-  height: 36px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--chip);
-  color: var(--ink);
-  display: grid;
-  place-items: center;
-}
-
-.incident-panel-list {
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-height: 0;
 }
 
 .incident-item {
@@ -3205,7 +3154,8 @@ html[data-lang="en"] .launch-status .launch-zh {
   position: absolute;
   left: 12px;
   right: 12px;
-  bottom: calc(18px + env(safe-area-inset-bottom));
+  /* Sit above the 64px nav on every width. Desktop docks into the board column. */
+  bottom: calc(72px + env(safe-area-inset-bottom));
   display: grid;
   grid-template-columns: auto 1fr;
   grid-template-rows: auto auto;
@@ -3217,6 +3167,7 @@ html[data-lang="en"] .launch-status .launch-zh {
   box-shadow: var(--shadow);
   max-width: 440px;
   margin: 0 auto;
+  z-index: 1;
 }
 
 .tut-mascot {
@@ -3264,7 +3215,9 @@ html[data-lang="en"] .launch-status .launch-zh {
   grid-column: 1 / -1;
   display: flex;
   justify-content: flex-end;
+  align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .tut-skip,
@@ -3275,6 +3228,7 @@ html[data-lang="en"] .launch-status .launch-zh {
   font: inherit;
   font-weight: 800;
   font-size: 14px;
+  flex: none;
 }
 
 .tut-skip {
@@ -3287,8 +3241,13 @@ html[data-lang="en"] .launch-status .launch-zh {
   color: var(--bg);
 }
 
-@media (max-width: 839px) {
+@media (min-width: 840px) {
   .tut-card {
-    bottom: calc(72px + env(safe-area-inset-bottom));
+    left: auto;
+    right: 16px;
+    width: 488px;
+    max-width: calc(520px - 32px);
+    margin: 0;
+    bottom: calc(80px + env(safe-area-inset-bottom));
   }
 }

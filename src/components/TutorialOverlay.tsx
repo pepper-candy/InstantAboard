@@ -1,10 +1,23 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { tutorialCopy, TUTORIAL_STEPS } from "@/lib/tutorial";
 import type { Lang } from "@/lib/types";
 
 type Hole = { x: number; y: number; w: number; h: number };
+
+function firstVisible(selector: string): HTMLElement | null {
+  for (const node of document.querySelectorAll(selector)) {
+    if (!(node instanceof HTMLElement)) continue;
+    const box = node.getBoundingClientRect();
+    if (box.width < 8 || box.height < 8) continue;
+    const style = window.getComputedStyle(node);
+    if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") continue;
+    return node;
+  }
+  return null;
+}
 
 export function TutorialOverlay({
   lang,
@@ -21,6 +34,11 @@ export function TutorialOverlay({
 }) {
   const copy = tutorialCopy(lang, step);
   const [hole, setHole] = useState<Hole | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -28,8 +46,8 @@ export function TutorialOverlay({
         setHole(null);
         return;
       }
-      const el = document.querySelector(selector);
-      if (!(el instanceof HTMLElement)) {
+      const el = firstVisible(selector);
+      if (!el) {
         setHole(null);
         return;
       }
@@ -60,7 +78,7 @@ export function TutorialOverlay({
     };
   }, []);
 
-  return (
+  const node = (
     <div className="tut" role="dialog" aria-modal="true" aria-labelledby="tut-title">
       <div className="tut-veil" aria-hidden>
         {hole ? (
@@ -92,4 +110,7 @@ export function TutorialOverlay({
       </div>
     </div>
   );
+
+  if (!mounted) return null;
+  return createPortal(node, document.body);
 }

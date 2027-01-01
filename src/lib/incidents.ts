@@ -1,3 +1,4 @@
+import { hktParts } from "./time";
 import type { Lang } from "./types";
 
 export type IncidentSource = "td" | "mtr";
@@ -119,4 +120,66 @@ export function incidentBody(lang: Lang, item: Incident): string {
 export function incidentSourceLabel(lang: Lang, source: IncidentSource): string {
   if (source === "mtr") return lang === "zh" ? "港鐵" : "MTR";
   return lang === "zh" ? "運輸署特別交通消息" : "TD Special Traffic News";
+}
+
+const MONTH_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function parseIncidentAt(raw: string): Date | null {
+  const s = raw.trim();
+  if (!s) return null;
+  const direct = Date.parse(s);
+  if (!Number.isNaN(direct)) return new Date(direct);
+  const iso = Date.parse(s.replace(" ", "T"));
+  if (!Number.isNaN(iso)) return new Date(iso);
+  const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+  const day = dmy?.[1];
+  const month = dmy?.[2];
+  const year = dmy?.[3];
+  if (day && month && year) {
+    const hh = (dmy[4] ?? "00").padStart(2, "0");
+    const mm = (dmy[5] ?? "00").padStart(2, "0");
+    const ss = (dmy[6] ?? "00").padStart(2, "0");
+    const stamp = Date.parse(`${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}T${hh}:${mm}:${ss}+08:00`);
+    if (!Number.isNaN(stamp)) return new Date(stamp);
+  }
+  return null;
+}
+
+/** Posted time from TD `ANNOUNCEMENT_DATE`. Returns null when `at` is missing or unparseable. */
+export function incidentPosted(lang: Lang, at: string | null): string | null {
+  if (!at) return null;
+  const date = parseIncidentAt(at);
+  if (!date) return null;
+  const p = hktParts(date);
+  const clock = `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
+  if (lang === "zh") return `${p.month}月${p.day}日 ${clock}`;
+  return `${p.day} ${MONTH_EN[p.month - 1] ?? ""} ${clock}`.replace(/\s+/g, " ").trim();
+}
+
+/** Browser-only mock list via `?ia-mock-incidents=N`. Does not write live feed data. */
+export function mockIncidents(count: number): Incident[] {
+  const n = Math.max(0, Math.min(40, Math.floor(count)));
+  const out: Incident[] = [];
+  for (let i = 1; i <= n; i++) {
+    const mtr = i % 7 === 0;
+    const hour = 7 + Math.floor((i - 1) / 4);
+    const minute = ((i - 1) * 11) % 60;
+    const at = mtr ? null : `2027-01-01T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00+08:00`;
+    out.push({
+      id: `mock:${i}`,
+      source: mtr ? "mtr" : "td",
+      heading: {
+        en: mtr ? `MTR special arrangement ${i}` : `Traffic notice ${i}`,
+        zh: mtr ? `港鐵特別安排 ${i}` : `交通通告 ${i}`,
+      },
+      body: {
+        en: mtr
+          ? "Delay reported on the MTR network."
+          : `Mock special traffic news ${i}. This line is for layout testing only.`,
+        zh: mtr ? "港鐵網絡現有延誤。" : `模擬特別交通消息 ${i}。此行只用作版面測試。`,
+      },
+      at,
+    });
+  }
+  return out;
 }

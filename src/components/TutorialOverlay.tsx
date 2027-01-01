@@ -108,16 +108,10 @@ export function TutorialOverlay({
             {step}/{TUTORIAL_STEPS}
           </p>
           {langStep ? (
-            <>
-              <h2 id="tut-title" className="tut-bi">
-                <span>Choose your language</span>
-                <span>選擇語言</span>
-              </h2>
-              <p className="tut-bi">
-                <span>Tap EN or 繁 at the bottom to switch.</span>
-                <span>輕觸下方的 EN 或 繁 來切換。</span>
-              </p>
-            </>
+            <h2 id="tut-title" className="tut-bi">
+              <span>Choose your language</span>
+              <span>選擇語言</span>
+            </h2>
           ) : (
             <>
               <h2 id="tut-title">{copy.title}</h2>

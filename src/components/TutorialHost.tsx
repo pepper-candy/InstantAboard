@@ -48,6 +48,7 @@ export function TutorialHost({
   openSaved,
   openDraft,
   closeToHome,
+  closeSearch,
   openSearch,
   locate,
   addPin,
@@ -67,6 +68,7 @@ export function TutorialHost({
   openSaved: (id: string) => void;
   openDraft: (pin: Pin) => void;
   closeToHome: () => void;
+  closeSearch: () => void;
   openSearch: () => void;
   locate: () => void;
   addPin: (pin: Pin) => void;
@@ -78,6 +80,7 @@ export function TutorialHost({
   const gen = useRef({ n: 0 });
   const backing = useRef(false);
   const searchPin = useRef<Pin | null>(null);
+  const openedId = useRef<string | null>(null);
   const startIds = useRef<Set<string>>(new Set());
   const pinsRef = useRef(pins);
   pinsRef.current = pins;
@@ -100,6 +103,7 @@ export function TutorialHost({
   }, [closeToHome, setDemoHold, setDummyPin, setSearchQuery]);
 
   const firstRealId = () => pinsRef.current.find((p) => p.id !== TUTORIAL_DUMMY_ID)?.id;
+  const savedOpenId = () => openedId.current ?? firstRealId();
 
   const ensureSearchPin = useCallback(
     (database: EtaDb) => {
@@ -142,9 +146,9 @@ export function TutorialHost({
           setDummyPin(null);
           setDemoHold(false);
           setSearchQuery("");
-          closeToHome();
+          closeSearch();
           setFilter("all");
-          const id = firstRealId();
+          const id = savedOpenId();
           if (id) openSaved(id);
         } else if (next === STEP.pick) {
           setDummyPin(null);
@@ -155,8 +159,12 @@ export function TutorialHost({
         } else if (next === STEP.star) {
           setDummyPin(null);
           setDemoHold(false);
-          const pin = searchPin.current ?? ensureSearchPin(db);
-          if (pin) openDraft(pin);
+          closeSearch();
+          if (starredId) openSaved(starredId);
+          else {
+            const pin = searchPin.current ?? ensureSearchPin(db);
+            if (pin) openDraft(pin);
+          }
         } else if (next === STEP.home) {
           setDummyPin(null);
           setDemoHold(false);
@@ -186,6 +194,7 @@ export function TutorialHost({
       }
     },
     [
+      closeSearch,
       closeToHome,
       db,
       ensureSearchPin,
@@ -256,7 +265,10 @@ export function TutorialHost({
     try {
       if (step === STEP.open) {
         const id = firstRealId();
-        if (id) openSaved(id);
+        if (id) {
+          openedId.current = id;
+          openSaved(id);
+        }
       } else if (step === STEP.search) {
         const pin = ensureSearchPin(db);
         searchPin.current = pin;

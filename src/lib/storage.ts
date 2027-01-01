@@ -4,6 +4,7 @@ const PINS_KEY = "ia.v1.pins";
 const SETTINGS_KEY = "ia.v1.settings";
 const SEED_REV_KEY = "ia.v1.seedRev";
 const TUTORIAL_KEY = "ia.v1.tutorial";
+const INCIDENT_READ_KEY = "ia.v1.incidentRead";
 
 /** Bump when returning users should be offered the refreshed default watchboard once. */
 export const WATCHBOARD_SEED_REV = 2;
@@ -154,4 +155,23 @@ export function shouldShowTutorial(): boolean {
   if (status === "done") return false;
   if (status === "pending" || status === "skipped") return true;
   return captureFirstVisit();
+}
+
+export function loadIncidentReadIds(): string[] {
+  if (!canUse()) return [];
+  try {
+    const raw = localStorage.getItem(INCIDENT_READ_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as { ids?: unknown };
+    if (!Array.isArray(parsed.ids)) return [];
+    return parsed.ids.filter((id): id is string => typeof id === "string" && id.length > 0);
+  } catch {
+    return [];
+  }
+}
+
+export function saveIncidentReadIds(ids: string[]): void {
+  if (!canUse()) return;
+  const unique = [...new Set(ids.filter(Boolean))];
+  localStorage.setItem(INCIDENT_READ_KEY, JSON.stringify({ ids: unique }));
 }

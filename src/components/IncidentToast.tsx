@@ -1,19 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useIncidents } from "@/hooks/useIncidents";
 import { t } from "@/lib/i18n";
 import {
   incidentBody,
+  incidentPosted,
   incidentSourceLabel,
   incidentTitle,
   type Incident,
 } from "@/lib/incidents";
+import { loadIncidentReadIds, saveIncidentReadIds } from "@/lib/storage";
 import type { Lang } from "@/lib/types";
 import { IconAlert } from "./Icons";
 
 const FADE_MS = 280;
+const LONG_LIST = 4;
 
 export function IncidentToast({ lang }: { lang: Lang }) {
   const items = useIncidents();
@@ -21,9 +24,11 @@ export function IncidentToast({ lang }: { lang: Lang }) {
   const [shown, setShown] = useState(false);
   const [hiding, setHiding] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [readIds, setReadIds] = useState<string[]>([]);
 
   useEffect(() => {
     setMounted(true);
+    setReadIds(loadIncidentReadIds());
   }, []);
 
   useEffect(() => {
@@ -42,25 +47,43 @@ export function IncidentToast({ lang }: { lang: Lang }) {
     return () => window.clearTimeout(id);
   }, [items.length, shown]);
 
-  if (!shown && !open) return null;
-  const first = items[0];
-  const extra = Math.max(0, items.length - 1);
+  const unread = useMemo(() => {
+    const seen = new Set(readIds);
+    return items.filter((item) => !seen.has(item.id));
+  }, [items, readIds]);
+  const iconOnly = items.length > 0 && unread.length === 0;
+  const first = unread[0] ?? items[0];
+  const extra = Math.max(0, unread.length - 1);
   const label = first
     ? extra
       ? `${incidentTitle(lang, first)} · +${extra}`
       : incidentTitle(lang, first)
     : t(lang, "Traffic news", "交通消息");
 
+  const markRead = () => {
+    const next = [...new Set([...readIds, ...items.map((item) => item.id)])];
+    setReadIds(next);
+    saveIncidentReadIds(next);
+    setOpen(false);
+  };
+
+  if (!shown && !open) return null;
+
   return (
     <>
       {shown ? (
         <button
           type="button"
-          className={`offline-toast is-action${hiding ? " is-out" : ""}`}
+          className={`offline-toast is-action${hiding ? " is-out" : ""}${iconOnly ? " is-icon" : ""}`}
           onClick={() => setOpen(true)}
+          aria-label={
+            iconOnly
+              ? t(lang, "Special traffic news", "特別交通消息")
+              : `${label}. ${t(lang, "Special traffic news", "特別交通消息")}`
+          }
         >
           <IconAlert className="offline-toast-icon" />
-          <span className="incident-toast-copy">
+          <span className="incident-toast-copy" aria-hidden={iconOnly}>
             <span>{label}</span>
             <span className="incident-toast-src">
               {t(lang, "Special traffic news", "特別交通消息")}
@@ -70,7 +93,7 @@ export function IncidentToast({ lang }: { lang: Lang }) {
       ) : null}
       {mounted && open
         ? createPortal(
-            <IncidentPanel lang={lang} items={items} onClose={() => setOpen(false)} />,
+            <IncidentPanel lang={lang} items={items} onClose={() => setOpen(false)} onRead={markRead} />,
             document.body,
           )
         : null}
@@ -82,11 +105,18 @@ function IncidentPanel({
   lang,
   items,
   onClose,
+  onRead,
 }: {
   lang: Lang;
   items: Incident[];
   onClose: () => void;
+  onRead: () => void;
 }) {
+  const many = items.length >= LONG_LIST;
+  const count =
+    items.length > 1
+      ? t(lang, `${items.length} notices`, `${items.length} 則通告`)
+      : null;
   return (
     <div
       className="watch-update"
@@ -95,19 +125,29 @@ function IncidentPanel({
       aria-labelledby="incident-panel-title"
       onClick={onClose}
     >
-      <div className="watch-update-card" onClick={(e) => e.stopPropagation()}>
-        <h2 id="incident-panel-title">{t(lang, "What's happening", "最新交通消息")}</h2>
-        <div className="watch-update-list">
+      <div
+        className={`watch-update-card${many ? " is-long" : ""}`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="watch-update-head">
+          <h2 id="incident-panel-title">{t(lang, "What's happening", "最新交通消息")}</h2>
+          {count ? <p className="incident-count">{count}</p> : null}
+        </div>
+        <div className={`watch-update-list${many ? " is-long" : ""}`}>
           {items.length === 0 ? (
             <p className="muted">{t(lang, "No current notices.", "暫時沒有通告。")}</p>
           ) : (
-            items.map((item) => (
-              <article key={item.id} className="incident-item">
-                <p className="incident-item-kicker">{incidentSourceLabel(lang, item.source)}</p>
-                <h3>{incidentTitle(lang, item)}</h3>
-                <p>{incidentBody(lang, item)}</p>
-              </article>
-            ))
+            items.map((item) => {
+              const posted = incidentPosted(lang, item.at);
+              return (
+                <article key={item.id} className="incident-item">
+                  <p className="incident-item-kicker">{incidentSourceLabel(lang, item.source)}</p>
+                  <h3>{incidentTitle(lang, item)}</h3>
+                  {posted ? <p className="incident-item-time">{posted}</p> : null}
+                  <p>{incidentBody(lang, item)}</p>
+                </article>
+              );
+            })
           )}
         </div>
         <p className="incident-credit">
@@ -117,8 +157,8 @@ function IncidentPanel({
             "來源：運輸署特別交通消息；港鐵（DATA.GOV.HK）。",
           )}
         </p>
-        <button type="button" className="update-map-toast-btn" onClick={onClose}>
-          {t(lang, "Understood", "明白")}
+        <button type="button" className="update-map-toast-btn" onClick={onRead}>
+          {t(lang, "Mark as read", "標記為已讀")}
         </button>
       </div>
     </div>

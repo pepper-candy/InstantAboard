@@ -2035,6 +2035,7 @@ export function Board() {
         openSaved={openSaved}
         openDraft={openDraft}
         closeToHome={goHome}
+        closeSearch={() => setAdding(false)}
         openSearch={openWatchboardSearch}
         locate={() => setLocateToken((n) => n + 1)}
         addPin={addPin}

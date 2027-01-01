@@ -2649,6 +2649,15 @@ html[data-theme="light"] .eta-branch {
 .offline-toast.is-action {
   pointer-events: auto;
   cursor: pointer;
+  transition:
+    opacity 280ms ease,
+    padding 280ms ease,
+    gap 280ms ease;
+}
+
+.offline-toast.is-icon {
+  padding: 10px;
+  gap: 0;
 }
 
 .offline-toast-icon {
@@ -2733,6 +2742,25 @@ html[data-theme="light"] .eta-branch {
   padding: 18px 16px 16px;
 }
 
+.watch-update-card.is-long {
+  width: min(480px, 100%);
+  max-height: min(88dvh, 780px);
+}
+
+.watch-update-head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.incident-count {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
 .watch-update-card h2 {
   margin: 0;
   flex: none;
@@ -2765,6 +2793,11 @@ html[data-theme="light"] .eta-branch {
   border-radius: 12px;
   background: var(--bg);
   -webkit-overflow-scrolling: touch;
+}
+
+.watch-update-list.is-long {
+  flex: 1 1 auto;
+  max-height: min(68dvh, 560px);
 }
 
 .watch-update-list ul {
@@ -3076,6 +3109,18 @@ html[data-lang="en"] .launch-status .launch-zh {
   gap: 1px;
   min-width: 0;
   max-width: min(280px, 70vw);
+  overflow: hidden;
+  opacity: 1;
+  transition:
+    max-width 280ms ease,
+    opacity 280ms ease,
+    margin 280ms ease;
+}
+
+.offline-toast.is-icon .incident-toast-copy {
+  max-width: 0;
+  opacity: 0;
+  margin: 0;
 }
 
 .incident-toast-copy > span:first-child {
@@ -3094,6 +3139,19 @@ html[data-lang="en"] .launch-status .launch-zh {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.incident-item + .incident-item {
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+.incident-item-time {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
 }
 
 .incident-item-kicker {

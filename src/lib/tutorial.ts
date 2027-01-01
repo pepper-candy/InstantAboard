@@ -33,7 +33,7 @@ export type TutorialCopy = {
 const COPY: Array<{ title: [string, string]; body: [string, string] }> = [
   {
     title: ["Choose your language", "選擇語言"],
-    body: ["Tap EN or 繁 at the bottom to switch.", "輕觸下方的 EN 或 繁 來切換。"],
+    body: ["", ""],
   },
   {
     title: ["Open a saved card", "打開收藏"],

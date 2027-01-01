@@ -1742,6 +1742,8 @@ export function Board() {
           openPeekLayer();
           setSelected(group);
         }}
+        lang={settings.lang}
+        showIncident={!showDetail && !adding}
         recenterToken={recenterToken}
         awaitingGps={!pos && !gpsDenied}
         sheetFrac={sheet}

@@ -18,7 +18,7 @@ import { IconAlert } from "./Icons";
 const FADE_MS = 280;
 const LONG_LIST = 4;
 
-export function IncidentToast({ lang }: { lang: Lang }) {
+export function IncidentToast({ lang, visible = true }: { lang: Lang; visible?: boolean }) {
   const items = useIncidents();
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState(false);
@@ -71,10 +71,10 @@ export function IncidentToast({ lang }: { lang: Lang }) {
 
   return (
     <>
-      {shown ? (
+      {shown && visible ? (
         <button
           type="button"
-          className={`offline-toast is-action${hiding ? " is-out" : ""}${iconOnly ? " is-icon" : ""}`}
+          className={`incident-btn${hiding ? " is-out" : ""}${iconOnly ? " is-icon" : ""}`}
           onClick={() => setOpen(true)}
           aria-label={
             iconOnly
@@ -82,12 +82,9 @@ export function IncidentToast({ lang }: { lang: Lang }) {
               : `${label}. ${t(lang, "Special traffic news", "特別交通消息")}`
           }
         >
-          <IconAlert className="offline-toast-icon" />
-          <span className="incident-toast-copy" aria-hidden={iconOnly}>
-            <span>{label}</span>
-            <span className="incident-toast-src">
-              {t(lang, "Special traffic news", "特別交通消息")}
-            </span>
+          <IconAlert className="icon-md" />
+          <span className="incident-btn-copy" aria-hidden={iconOnly}>
+            {label}
           </span>
         </button>
       ) : null}

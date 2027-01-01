@@ -68,7 +68,7 @@ export function TutorialHost({
 }) {
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
-  const gen = useRef(0);
+  const gen = useRef({ n: 0 });
   const searchPin = useRef<Pin | null>(null);
   const startIds = useRef<Set<string>>(new Set());
   const pinsRef = useRef(pins);
@@ -80,7 +80,7 @@ export function TutorialHost({
 
   const finish = useCallback(
     (status: "done" | "skipped") => {
-      gen.current += 1;
+      gen.current.n += 1;
       closed.current = true;
       saveTutorialStatus(status);
       setDummyPin(null);
@@ -106,7 +106,7 @@ export function TutorialHost({
   const enter = useCallback(
     async (next: number) => {
       if (!db) return;
-      const mine = ++gen.current;
+      const mine = ++gen.current.n;
       try {
         if (next === 5) {
           setSearchQuery("");
@@ -117,7 +117,7 @@ export function TutorialHost({
           const dummy = dummyRef.current ?? buildTutorialDummyPin(db, pinsRef.current, origin);
           if (dummy) setDummyPin(dummy);
           setDemoHold(false);
-          await sleep(400, gen, mine);
+          await sleep(400, gen.current, mine);
           setDemoHold(true);
         } else if (next === 7) {
           setDummyPin(null);
@@ -125,7 +125,7 @@ export function TutorialHost({
           const id = starredId ?? pinsRef.current.find((p) => p.id !== TUTORIAL_DUMMY_ID)?.id;
           if (id) openSaved(id);
           else if (searchPin.current) openDraft(searchPin.current);
-          await sleep(400, gen, mine);
+          await sleep(400, gen.current, mine);
           locate();
         }
       } catch {
@@ -147,7 +147,7 @@ export function TutorialHost({
       finish("done");
       return;
     }
-    const mine = ++gen.current;
+    const mine = ++gen.current.n;
     setBusy(true);
     try {
       if (step === 1) {
@@ -155,13 +155,13 @@ export function TutorialHost({
         if (id) openSaved(id);
       } else if (step === 2) {
         openSearch();
-        await sleep(900, gen, mine);
+        await sleep(900, gen.current, mine);
         queryRef.current = "";
         setSearchQuery("");
         for (const ch of TUTORIAL_SEARCH) {
           queryRef.current += ch;
           setSearchQuery(queryRef.current);
-          await sleep(70, gen, mine);
+          await sleep(70, gen.current, mine);
         }
       } else if (step === 3) {
         const pin = tutorialSearchPin(db, pinsRef.current, origin);
@@ -182,7 +182,7 @@ export function TutorialHost({
     } catch {
       /* skipped */
     } finally {
-      if (gen.current === mine) setBusy(false);
+      if (gen.current.n === mine) setBusy(false);
     }
   };
 

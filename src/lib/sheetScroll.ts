@@ -253,3 +253,46 @@ export function scrollSheetCardTop(el: HTMLElement) {
   }
   requestAnimationFrame(() => jumpSheetCardTop(el, scroller, true));
 }
+
+const TUT_PAD_ATTR = "data-tut-pin-pad";
+
+export function clearTutorialPinPad() {
+  for (const node of document.querySelectorAll(`.sheet-body[${TUT_PAD_ATTR}]`)) {
+    if (!(node instanceof HTMLElement)) continue;
+    node.style.paddingBottom = "";
+    node.removeAttribute(TUT_PAD_ATTR);
+  }
+}
+
+/** Scroll a watch pin so it sits below the chips and above the tutorial card. */
+export function scrollTutorialPinIntoView(pinId: string): boolean {
+  const wrap = document.querySelector(`[data-tut-pin="${CSS.escape(pinId)}"]`);
+  if (!(wrap instanceof HTMLElement)) return false;
+  const card = wrap.querySelector("article.card");
+  const el = card instanceof HTMLElement ? card : wrap;
+  const scroller = el.closest(".sheet-body");
+  if (!(scroller instanceof HTMLElement)) return false;
+  const box = el.getBoundingClientRect();
+  if (box.width < 8 || box.height < 8) return false;
+
+  const chips = scroller.querySelector(".chips");
+  const top =
+    (chips instanceof HTMLElement ? chips.getBoundingClientRect().bottom : scroller.getBoundingClientRect().top) +
+    CHIP_CARD_GAP;
+  const tut = document.querySelector(".tut-card");
+  const ceiling =
+    tut instanceof HTMLElement ? tut.getBoundingClientRect().top - 10 : scroller.getBoundingClientRect().bottom;
+  const visible = box.top >= top - 2 && box.bottom <= ceiling + 2 && box.top < ceiling;
+  if (visible) return true;
+
+  const needPad = Math.max(160, Math.ceil(scroller.clientHeight - 32));
+  const curPad = parseFloat(scroller.style.paddingBottom) || 0;
+  if (curPad < needPad) {
+    scroller.style.paddingBottom = `${needPad}px`;
+    scroller.setAttribute(TUT_PAD_ATTR, "1");
+  }
+  void el.offsetWidth;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  jumpSheetCardTop(el, scroller, !reduce);
+  return true;
+}

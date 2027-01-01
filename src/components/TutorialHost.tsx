@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LatLng } from "@/lib/geo";
+import { clearTutorialPinPad, scrollTutorialPinIntoView } from "@/lib/sheetScroll";
 import { saveTutorialStatus, shouldShowTutorial } from "@/lib/storage";
 import {
   buildTutorialDummyPin,
@@ -101,6 +102,7 @@ export function TutorialHost({
     queryRef.current = "";
     setBusy(false);
     setStep(0);
+    clearTutorialPinPad();
     closeToHome();
   }, [closeToHome, setDemoHold, setDummyPin, setSearchQuery]);
 
@@ -254,6 +256,30 @@ export function TutorialHost({
     }
     void enter(step);
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
+
+  useEffect(() => {
+    if (step !== STEP.home || !starredId) return;
+    let alive = true;
+    const reveal = () => {
+      if (!alive) return false;
+      return scrollTutorialPinIntoView(starredId);
+    };
+    if (reveal()) return;
+    const timer = window.setInterval(() => {
+      if (reveal()) window.clearInterval(timer);
+    }, 50);
+    const stop = window.setTimeout(() => window.clearInterval(timer), 2000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      window.clearTimeout(stop);
+    };
+  }, [step, starredId]);
+
+  useEffect(() => {
+    if (step === STEP.home) return;
+    clearTutorialPinPad();
   }, [step]);
 
   const onNext = async () => {

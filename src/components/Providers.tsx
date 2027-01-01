@@ -22,13 +22,14 @@ import { DEV_OFF, loadDev, saveDev, type DevPinMode, type DevState } from "@/lib
 import { HANG_HAU, type LatLng } from "@/lib/geo";
 import { clampToServiceBounds } from "@/lib/mapBounds";
 import { resolvePin } from "@/lib/nearest";
-import type { Arrival, EtaDb, Pin, Settings } from "@/lib/types";
+import type { Arrival, EtaDb, Lang, Pin, Settings } from "@/lib/types";
 
 type AppCtx = {
   db: EtaDb | null;
   dbError: string | null;
   settings: Settings;
   toggleLang: () => void;
+  setLang: (lang: Lang) => void;
   toggleTheme: () => void;
   setFilter: ReturnType<typeof useSettings>["setFilter"];
   pins: Pin[];
@@ -128,7 +129,7 @@ function useDevSession() {
 
 export function Providers({ children }: { children: ReactNode }) {
   captureFirstVisit();
-  const { settings, hydrated, toggleLang, toggleTheme, setFilter, markSeeded } = useSettings();
+  const { settings, hydrated, toggleLang, setLang, toggleTheme, setFilter, markSeeded } = useSettings();
   const [splashDone, setSplashDone] = useState(false);
   const { db, error } = useDb();
   const { dev, armed, armDev, confirmDev, cancelDev, exitDev, setDevPinMode, setDevShowAll, setDevSpot } = useDevSession();
@@ -186,6 +187,7 @@ export function Providers({ children }: { children: ReactNode }) {
       dbError: error,
       settings,
       toggleLang,
+      setLang,
       toggleTheme,
       setFilter,
       pins: resolved,
@@ -231,6 +233,7 @@ export function Providers({ children }: { children: ReactNode }) {
       error,
       settings,
       toggleLang,
+      setLang,
       toggleTheme,
       setFilter,
       resolved,

@@ -3,6 +3,7 @@ import type { GeoJSONSource, Map as MaplibreMap } from "maplibre-gl";
 import { getIaMaplibreMap } from "@/lib/basemap";
 import { addIaRouteOverlayLayer } from "@/lib/glRouteOrder";
 import type { LatLng } from "@/lib/geo";
+import { drawFerryDisc, loadFerryIcon } from "@/lib/ferryMark";
 import type { Mode } from "@/lib/types";
 
 export const IA_ROUTE_VEHICLES_SOURCE = "ia-route-vehicles";
@@ -106,7 +107,8 @@ function loadHtmlImage(url: string): Promise<HTMLImageElement> {
 }
 
 function vehicleImageId(mode: Mode, color: string, ink: string, dim: boolean) {
-  return `${IMG_VEH_PREFIX}${mode}-${paintColor(color)}-${paintColor(ink)}-${dim ? "dim" : "ok"}`;
+  const glyph = mode === "ferry" ? "ferryjunk" : mode;
+  return `${IMG_VEH_PREFIX}${glyph}-${paintColor(color)}-${paintColor(ink)}-${dim ? "dim" : "ok"}`;
 }
 
 function chevronImageId(color: string) {
@@ -138,6 +140,7 @@ function drawModeGlyph(
   ink: string,
   busImg: HTMLImageElement | null,
   minibusImg: HTMLImageElement | null,
+  ferryImg: HTMLImageElement | null,
 ) {
   const pad = size * 0.18;
   const glyph = size - pad * 2;
@@ -149,21 +152,8 @@ function drawModeGlyph(
     ctx.drawImage(minibusImg, pad, pad, glyph, glyph);
     return;
   }
-  if (mode === "ferry") {
-    // White disc + blue boat (matches .ferry-mark CSS intent).
-    ctx.beginPath();
-    ctx.arc(size / 2, size / 2, glyph * 0.42, 0, Math.PI * 2);
-    ctx.fillStyle = "#ffffff";
-    ctx.fill();
-    ctx.fillStyle = "#1E6BB8";
-    ctx.beginPath();
-    ctx.moveTo(size * 0.28, size * 0.55);
-    ctx.lineTo(size * 0.72, size * 0.55);
-    ctx.lineTo(size * 0.66, size * 0.68);
-    ctx.lineTo(size * 0.34, size * 0.68);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillRect(size * 0.38, size * 0.36, size * 0.24, size * 0.2);
+  if (mode === "ferry" && ferryImg) {
+    drawFerryDisc(ctx, ferryImg, pad, pad, glyph, false);
     return;
   }
   const path = new Path2D();
@@ -219,6 +209,7 @@ function makeVehicleBitmap(
   dim: boolean,
   busImg: HTMLImageElement | null,
   minibusImg: HTMLImageElement | null,
+  ferryImg: HTMLImageElement | null,
 ): ImageData {
   const size = 60;
   const canvas = document.createElement("canvas");
@@ -245,7 +236,7 @@ function makeVehicleBitmap(
   ctx.lineWidth = 4;
   ctx.strokeStyle = "#ffffff";
   ctx.stroke();
-  drawModeGlyph(ctx, mode, size, fg, busImg, minibusImg);
+  drawModeGlyph(ctx, mode, size, fg, busImg, minibusImg, ferryImg);
   if (dim) {
     const raw = ctx.getImageData(0, 0, size, size);
     const d = raw.data;
@@ -347,9 +338,10 @@ function ensureVehicleImage(
     gl,
     id,
     async () => {
-      const [busImg, minibusImg] = await Promise.all([
+      const [busImg, minibusImg, ferryImg] = await Promise.all([
         loadHtmlImage("/icons/bus_white.svg").catch(() => null),
         loadHtmlImage("/icons/minibus_white.svg").catch(() => null),
+        loadFerryIcon().catch(() => null),
       ]);
       return makeVehicleBitmap(
         mark.mode,
@@ -358,6 +350,7 @@ function ensureVehicleImage(
         Boolean(mark.dim),
         busImg,
         minibusImg,
+        ferryImg,
       );
     },
     onReady,

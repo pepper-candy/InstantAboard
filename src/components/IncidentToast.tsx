@@ -141,10 +141,12 @@ function IncidentPanel({
               const posted = incidentPosted(lang, item.at);
               return (
                 <article key={item.id} className="incident-item">
-                  <p className="incident-item-kicker">{incidentSourceLabel(lang, item.source)}</p>
+                  <p className="incident-item-meta">
+                    <span className="incident-item-kicker">{incidentSourceLabel(lang, item.source)}</span>
+                    {posted ? <span className="incident-item-time">{posted}</span> : null}
+                  </p>
                   <h3>{incidentTitle(lang, item)}</h3>
-                  {posted ? <p className="incident-item-time">{posted}</p> : null}
-                  <p>{incidentBody(lang, item)}</p>
+                  <p className="incident-item-body">{incidentBody(lang, item)}</p>
                 </article>
               );
             })

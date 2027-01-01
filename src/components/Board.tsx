@@ -125,6 +125,7 @@ export function Board() {
     addPin,
     openWatchboardSearch,
     goHome,
+    setLang,
     devOn,
     devPin,
     devPinMode,
@@ -2040,6 +2041,7 @@ export function Board() {
         locate={() => setLocateToken((n) => n + 1)}
         addPin={addPin}
         setFilter={(next) => setFilter(next)}
+        setLang={setLang}
       />
     </div>
   );

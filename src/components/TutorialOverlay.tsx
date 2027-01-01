@@ -26,6 +26,7 @@ export function TutorialOverlay({
   searchQuery,
   onNext,
   onPrev,
+  onPickLang,
 }: {
   lang: Lang;
   step: number;
@@ -33,12 +34,12 @@ export function TutorialOverlay({
   searchQuery: string;
   onNext: () => void;
   onPrev: () => void;
+  onPickLang: (lang: Lang) => void;
 }) {
   const copy = tutorialCopy(lang, step, searchQuery);
   const [hole, setHole] = useState<Hole | null>(null);
   const [mounted, setMounted] = useState(false);
   const langStep = step === STEP.lang;
-  const passThrough = langStep;
 
   useEffect(() => {
     setMounted(true);
@@ -82,21 +83,11 @@ export function TutorialOverlay({
     };
   }, []);
 
-  const hitTarget = () => {
-    if (!selector) return;
-    const el = firstVisible(selector);
-    el?.click();
-  };
-
   const node = (
     <div className="tut" role="dialog" aria-modal="true" aria-labelledby="tut-title">
       <div className="tut-veil" aria-hidden>
         {hole ? (
-          <span
-            className={`tut-hole${passThrough ? " is-hit" : ""}`}
-            style={{ left: hole.x, top: hole.y, width: hole.w, height: hole.h }}
-            onClick={passThrough ? hitTarget : undefined}
-          />
+          <span className="tut-hole" style={{ left: hole.x, top: hole.y, width: hole.w, height: hole.h }} />
         ) : null}
       </div>
       <div className="tut-card">
@@ -119,19 +110,25 @@ export function TutorialOverlay({
             </>
           )}
         </div>
-        <div className="tut-actions">
-          <button
-            type="button"
-            className="tut-prev"
-            onClick={onPrev}
-            disabled={step <= 1}
-          >
-            {langStep ? "Previous · 上一步" : copy.prev}
-          </button>
-          <button type="button" className="tut-next" onClick={onNext}>
-            {langStep ? "Next · 下一步" : copy.next}
-          </button>
-        </div>
+        {langStep ? (
+          <div className="tut-actions tut-langs">
+            <button type="button" className="tut-lang" onClick={() => onPickLang("en")}>
+              English
+            </button>
+            <button type="button" className="tut-lang" onClick={() => onPickLang("zh")}>
+              繁體中文
+            </button>
+          </div>
+        ) : (
+          <div className="tut-actions">
+            <button type="button" className="tut-prev" onClick={onPrev} disabled={step <= 1}>
+              {copy.prev}
+            </button>
+            <button type="button" className="tut-next" onClick={onNext}>
+              {copy.next}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

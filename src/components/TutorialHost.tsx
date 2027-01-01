@@ -53,6 +53,7 @@ export function TutorialHost({
   locate,
   addPin,
   setFilter,
+  setLang,
 }: {
   lang: Lang;
   splashDone: boolean;
@@ -73,6 +74,7 @@ export function TutorialHost({
   locate: () => void;
   addPin: (pin: Pin) => void;
   setFilter: (filter: "all") => void;
+  setLang: (lang: Lang) => void;
 }) {
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -320,11 +322,16 @@ export function TutorialHost({
     setStep(prev);
   };
 
+  const onPickLang = (next: Lang) => {
+    setLang(next);
+    void onNext();
+  };
+
   if (step < 1) return null;
 
   const selector =
     step === STEP.lang
-      ? ".nav-lang-btn"
+      ? null
       : step === STEP.open
         ? '[data-tut="saved-pin"]'
         : step === STEP.search
@@ -349,6 +356,7 @@ export function TutorialHost({
       searchQuery={searchLabel || tutorialSearchQuery(db, searchPin.current)}
       onPrev={onPrev}
       onNext={() => void onNext()}
+      onPickLang={onPickLang}
     />
   );
 }

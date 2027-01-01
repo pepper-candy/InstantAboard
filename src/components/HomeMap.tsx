@@ -47,8 +47,9 @@ import {
   type CongestionSegment,
 } from "@/lib/roadSpeed";
 import { cachedTomTomFlow, subscribeTomTomFlow, type TomTomFlowPaint } from "@/lib/tomtomFlow";
-import type { NearbyPlace } from "@/lib/types";
+import type { Lang, NearbyPlace } from "@/lib/types";
 import { IconFlow, IconLocate, IconLock, IconPinpoint, IconRouteNet, IconSignal, IconTraffic } from "./Icons";
+import { IncidentToast } from "./IncidentToast";
 import type { DevPinMode } from "@/lib/devMode";
 import { flyVisible, setViewVisibleCenter, visibleCenterLatLng } from "@/lib/mapCamera";
 import {
@@ -882,6 +883,8 @@ export function HomeMap({
   route = null,
   onRouteStop,
   sheetFrac = 0,
+  lang,
+  showIncident = false,
 }: {
   origin: LatLng;
   user: LatLng | null;
@@ -906,6 +909,8 @@ export function HomeMap({
   route?: RouteOverlay | null;
   onRouteStop?: (seq: number) => void;
   sheetFrac?: number;
+  lang: Lang;
+  showIncident?: boolean;
 }) {
   const [zoom, setZoom] = useState(START_ZOOM);
   const [viewTick, setViewTick] = useState(0);
@@ -1056,6 +1061,7 @@ export function HomeMap({
       </MapContainer>
       {pinMode === "follow" ? <div className="dev-crosshair" aria-hidden>📍</div> : null}
       <div className="map-tools">
+        <IncidentToast lang={lang} visible={showIncident} />
         {dev ? (
         <button
           type="button"

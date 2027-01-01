@@ -113,6 +113,8 @@ function holeSelector(step: number, starredId: string | null, hasSaved: boolean)
     case STEP.home:
     case STEP.remove:
       return starredId ? `[data-tut-pin="${CSS.escape(starredId)}"]` : null;
+    case STEP.done:
+      return null;
     default:
       return null;
   }
@@ -260,8 +262,18 @@ export function TutorialHost({
   useEffect(() => {
     if (!started.current || step < STEP.star) return;
     setStarredId((cur) => {
-      if (cur && !startIds.current.has(cur) && pins.some((p) => p.id === cur)) return cur;
-      return pins.find((p) => !startIds.current.has(p.id))?.id ?? null;
+      if (cur && pins.some((p) => p.id === cur)) {
+        const pin = pins.find((p) => p.id === cur);
+        if (pin) searchPin.current = pin;
+        return cur;
+      }
+      const extra = pins.find((p) => !startIds.current.has(p.id));
+      if (extra) {
+        searchPin.current = extra;
+        return extra.id;
+      }
+      if (cur && step >= STEP.remove) return cur;
+      return null;
     });
   }, [pins, step]);
 
@@ -303,19 +315,28 @@ export function TutorialHost({
             locate();
           }
         } else if (next === STEP.remove) {
+          const pin = searchPin.current;
+          const id = starredId ?? pin?.id ?? null;
+          if (pin && id && !pinsRef.current.some((p) => p.id === id)) {
+            const restored = { ...pin, id };
+            searchPin.current = restored;
+            setStarredId(id);
+            addPin(restored);
+          }
           setSearchQuery("");
           closeToHome();
           setFilter("all");
           await sleep(80, gen.current, mine);
           raiseBoard();
           await sleep(400, gen.current, mine);
-          if (starredId) setHoldPin(starredId);
+          if (id) setHoldPin(id);
         }
       } catch {
         /* aborted */
       }
     },
     [
+      addPin,
       closeSearch,
       closeToHome,
       db,
@@ -379,7 +400,12 @@ export function TutorialHost({
 
   useEffect(() => {
     const showPin =
-      step === STEP.lang || step === STEP.open || step === STEP.add || step === STEP.home || step === STEP.remove;
+      step === STEP.lang ||
+      step === STEP.open ||
+      step === STEP.add ||
+      step === STEP.home ||
+      step === STEP.remove ||
+      step === STEP.done;
     document.body.classList.toggle("ia-tut-pin", showPin);
     if (showPin) raiseRef.current();
     return () => document.body.classList.remove("ia-tut-pin");
@@ -413,21 +439,32 @@ export function TutorialHost({
   const onNext = async () => {
     if (busy || !db) return;
     if (step >= TUTORIAL_STEPS) {
+      finish();
+      return;
+    }
+    if (step === STEP.remove) {
       const mine = ++gen.current.n;
       setBusy(true);
+      let aborted = false;
       try {
         const id = starredId;
         if (id && !startIds.current.has(id)) {
           await confirmTutorialDelete(id, gen.current, mine);
         }
       } catch {
-        /* aborted */
+        aborted = true;
       } finally {
-        const id = starredId;
-        if (id && !startIds.current.has(id) && pinsRef.current.some((pin) => pin.id === id)) {
-          removePin(id);
+        if (!aborted && gen.current.n === mine) {
+          const id = starredId;
+          if (id && !startIds.current.has(id) && pinsRef.current.some((pin) => pin.id === id)) {
+            removePin(id);
+          }
+          setHoldPin(null);
+          setStep((n) => n + 1);
+          setBusy(false);
+        } else if (gen.current.n === mine) {
+          setBusy(false);
         }
-        finish();
       }
       return;
     }
@@ -471,18 +508,27 @@ export function TutorialHost({
           const before = new Set(pinsRef.current.map((p) => p.id));
           if (!click('.chip-star[aria-pressed="false"]') && pin) {
             const id = crypto.randomUUID();
+            const starred = { ...pin, id };
+            searchPin.current = starred;
             setStarredId(id);
-            addPin({ ...pin, id });
+            addPin(starred);
           } else {
             const deadline = Date.now() + 1200;
             while (Date.now() < deadline) {
               await sleep(50, gen.current, mine);
               const extra = pinsRef.current.find((p) => !before.has(p.id) && !startIds.current.has(p.id));
               if (extra) {
+                searchPin.current = extra;
                 setStarredId(extra.id);
                 break;
               }
             }
+          }
+        } else if (pin) {
+          const existing = pinsRef.current.find((p) => isSameWatchPin(db, p, pin));
+          if (existing) {
+            searchPin.current = existing;
+            setStarredId(existing.id);
           }
         }
       }

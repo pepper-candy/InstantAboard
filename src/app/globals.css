@@ -353,6 +353,80 @@ input {
   position: static;
 }
 
+.incident-btn {
+  box-sizing: border-box;
+  position: static;
+  height: 48px;
+  min-height: 48px;
+  max-height: 48px;
+  width: auto;
+  min-width: 48px;
+  max-width: min(260px, calc(100vw - 92px));
+  padding: 0 14px 0 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--danger);
+  color: #fff;
+  box-shadow: var(--shadow);
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  opacity: 1;
+  flex: none;
+  transition:
+    width 280ms ease,
+    min-width 280ms ease,
+    max-width 280ms ease,
+    padding 280ms ease,
+    gap 280ms ease,
+    opacity 280ms ease;
+}
+
+.incident-btn.is-icon {
+  width: 48px;
+  min-width: 48px;
+  max-width: 48px;
+  padding: 0;
+  gap: 0;
+  justify-content: center;
+}
+
+.incident-btn.is-out {
+  opacity: 0;
+}
+
+.incident-btn .icon-md {
+  flex: none;
+}
+
+.incident-btn-copy {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 1;
+  max-width: 220px;
+  transition:
+    opacity 280ms ease,
+    max-width 280ms ease;
+}
+
+.incident-btn.is-icon .incident-btn-copy {
+  max-width: 0;
+  opacity: 0;
+  margin: 0;
+  pointer-events: none;
+}
+
 .recenter.is-on {
   box-shadow: 0 0 0 2px var(--ink), var(--shadow);
 }
@@ -2300,6 +2374,10 @@ html[data-theme="dark"] .sim-estimate {
     max-height: none;
   }
 
+  .incident-btn {
+    max-width: min(260px, calc(100vw - 520px - 92px));
+  }
+
   .sheet {
     left: auto;
     right: 0;
@@ -2711,26 +2789,6 @@ html[data-theme="light"] .eta-branch {
 .offline-toast.is-action {
   pointer-events: auto;
   cursor: pointer;
-  transition:
-    opacity 280ms ease,
-    padding 280ms ease,
-    gap 280ms ease,
-    min-height 280ms ease;
-}
-
-.offline-toast.is-icon {
-  box-sizing: border-box;
-  width: 38px;
-  height: 38px;
-  min-width: 38px;
-  min-height: 38px;
-  max-width: 38px;
-  max-height: 38px;
-  padding: 0;
-  gap: 0;
-  justify-content: center;
-  overflow: hidden;
-  line-height: 0;
 }
 
 .offline-toast-icon {
@@ -2962,7 +3020,9 @@ html[data-theme="light"] .eta-branch {
     animation: none;
   }
 
-  .offline-toast {
+  .offline-toast,
+  .incident-btn,
+  .incident-btn-copy {
     transition: none;
   }
 
@@ -3181,47 +3241,6 @@ html[data-lang="en"] .launch-status .launch-zh {
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.01em;
-}
-
-.incident-toast-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-  max-width: min(280px, 70vw);
-  max-height: 3.2em;
-  overflow: hidden;
-  opacity: 1;
-  transition:
-    max-width 280ms ease,
-    max-height 280ms ease,
-    opacity 280ms ease,
-    margin 280ms ease;
-}
-
-.offline-toast.is-icon .incident-toast-copy {
-  position: absolute;
-  width: 0;
-  height: 0;
-  max-width: 0;
-  max-height: 0;
-  overflow: hidden;
-  opacity: 0;
-  margin: 0;
-  padding: 0;
-  pointer-events: none;
-}
-
-.incident-toast-copy > span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.incident-toast-src {
-  font-size: 11px;
-  font-weight: 600;
-  opacity: 0.88;
 }
 
 .incident-item {

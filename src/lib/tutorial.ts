@@ -6,12 +6,12 @@ import type { Company, EtaDb, Lang, Pin } from "./types";
 import type { LatLng } from "./geo";
 
 export const TUTORIAL_DUMMY_ID = "ia.tut.dummy";
-export const TUTORIAL_STEPS = 10;
+export const TUTORIAL_STEPS = 11;
 export const TUTORIAL_SEARCH = "792M";
 export const TUTORIAL_TYPE_MS = 250;
 export const TUTORIAL_TYPE_TAIL_MS = 1000;
 export const TUTORIAL_SEARCH_PAUSE_MS = 900;
-/** Dispatched on the starred pin so Done can arm `.pin-del-x` without a real hold. */
+/** Dispatched on the starred pin so Next on step 10 can arm `.pin-del-x` without a real hold. */
 export const TUTORIAL_ARM_DELETE_EVENT = "ia-tut-arm-delete";
 
 export const STEP = {
@@ -25,6 +25,7 @@ export const STEP = {
   star: 8,
   home: 9,
   remove: 10,
+  done: 11,
 } as const;
 
 export type TutorialCopy = {
@@ -80,9 +81,13 @@ const COPY: Array<{ title: [string, string]; body: [string, string] }> = [
   {
     title: ["Hold to delete", "長按刪除"],
     body: [
-      "Press and hold this new card, then DELETE. Only the route just starred is removed.",
-      "長按這張新卡片，再按「刪除」。只會刪除剛才收藏的路線。",
+      "Press and hold this new card, then DELETE.",
+      "長按這張新卡片，再按「刪除」。",
     ],
+  },
+  {
+    title: ["Tutorial Finished 🎊", "教學完成 🎊"],
+    body: ["You're all set to track arrivals on your board.", "你已準備好在時間板追蹤班次。"],
   },
 ];
 

@@ -43,7 +43,7 @@ const COPY: Array<{ title: [string, string]; body: [string, string] }> = [
     title: ["Open a saved card", "打開收藏"],
     body: [
       "Tap a starred card to see the route and its stops. If the board is empty, tap Next.",
-      "輕觸收藏卡片，查看路線與沿途車站。若時間板是空的，按「下一步」。",
+      "輕觸收藏卡片，查看路線與沿途車站。",
     ],
   },
   {

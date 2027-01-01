@@ -8,6 +8,7 @@ export function t(lang: Lang, en: string, zh: string): string {
 function cleanName(raw: string): string {
   return raw
     .replace(/\s*[（(][^）)]*(?:樂悠卡|JoyYou|收費|fare)[^）)]*[）)]/gi, "")
+    .replace(/\s*(?:持有樂悠卡|\$2 for JoyYou)[\s\S]*$/i, "")
     .replace(/\s*單程成人收費[\s\S]*$/, "")
     .replace(/前往[\s\S]*收費[\s\S]*$/, "")
     .replace(/\s+Single trip fare:[\s\S]*$/i, "")

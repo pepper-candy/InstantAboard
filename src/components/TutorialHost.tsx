@@ -140,6 +140,7 @@ export function TutorialHost({
   setLang,
   raiseBoard,
   watchboardPending,
+  replayToken = 0,
 }: {
   lang: Lang;
   splashDone: boolean;
@@ -162,6 +163,7 @@ export function TutorialHost({
   setLang: (lang: Lang) => void;
   raiseBoard: () => void;
   watchboardPending: boolean;
+  replayToken?: number;
 }) {
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -232,6 +234,28 @@ export function TutorialHost({
     setStep(STEP.lang);
     raiseRef.current();
   }, [splashDone, pinsReady, watchboardPending, db, step, pins, setFilter]);
+
+  useEffect(() => {
+    if (replayToken < 1) return;
+    closed.current = false;
+    gen.current.n += 1;
+    backing.current = false;
+    setBusy(false);
+    setHoldPin(null);
+    setSearchQuery("");
+    queryRef.current = "";
+    searchPin.current = null;
+    openedId.current = null;
+    setSearchLabel("");
+    started.current = true;
+    startIds.current = new Set(pinsRef.current.map((p) => p.id));
+    setStarredId(null);
+    saveTutorialStatus("pending");
+    setFilter("all");
+    closeToHome();
+    setStep(STEP.lang);
+    raiseRef.current();
+  }, [replayToken, closeToHome, setFilter, setHoldPin, setSearchQuery]);
 
   useEffect(() => {
     if (!started.current || step < STEP.star) return;

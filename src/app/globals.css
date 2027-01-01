@@ -2345,11 +2345,15 @@ html[data-theme="dark"] .sim-estimate {
   color: #fff;
 }
 
-.clear-starred {
+.board-foot-actions {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
   margin: 18px 2px 0;
 }
 
-.clear-starred-btn {
+.board-foot-btn {
   margin: 0;
   padding: 0;
   border: 0;
@@ -2368,12 +2372,17 @@ html[data-theme="dark"] .sim-estimate {
   transition: color 0.18s ease, text-decoration-color 0.18s ease;
 }
 
-.clear-starred-btn.is-armed {
+.board-foot-btn.is-end {
+  text-align: right;
+  margin-left: auto;
+}
+
+.board-foot-btn.is-armed {
   color: var(--danger);
   text-decoration-color: color-mix(in srgb, var(--danger) 55%, transparent);
 }
 
-.clear-starred + .sources {
+.board-foot-actions + .sources {
   margin-top: 6px;
 }
 

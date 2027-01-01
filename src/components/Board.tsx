@@ -39,7 +39,7 @@ import { EtaStrip } from "./EtaStrip";
 import { FerryBoard } from "./FerryBoard";
 import { FilterChips } from "./FilterChips";
 import { LrtLogo, MtrLogo } from "./Icons";
-import { ClearStarred } from "./ClearStarred";
+import { BoardFootActions } from "./ClearStarred";
 import { DataSources } from "./DataSources";
 import { PinCard } from "./PinCard";
 import { RouteSheet } from "./RouteDetail";
@@ -159,6 +159,7 @@ export function Board() {
   const [tutQuery, setTutQuery] = useState("");
   const [tutDummy, setTutDummy] = useState<Pin | null>(null);
   const [tutHoldId, setTutHoldId] = useState<string | null>(null);
+  const [tutReplay, setTutReplay] = useState(0);
   const homeRef = useRef<HTMLDivElement>(null);
   const sheetBoxRef = useRef<HTMLElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -2004,7 +2005,7 @@ export function Board() {
                 ) : dbError ? (
                   <p className="muted">{t(settings.lang, "Routes unavailable", "未能載入路線")}</p>
                 ) : visible.length === 0 ? (
-                  <p className="muted">{t(settings.lang, "Pin a route", "加入路線")}</p>
+                  <p className="muted">{t(settings.lang, "Press + to search for a route", "按 + 搜尋路線")}</p>
                 ) : (
                   <>
                     {inServicePins.map((pin) => renderWatchPin(pin, "in"))}
@@ -2018,9 +2019,12 @@ export function Board() {
                 )}
                 {pinsReady && filter === "all" ? (
                   <>
-                    {pins.some((pin) => !isTutorialDummy(pin.id)) ? (
-                      <ClearStarred lang={settings.lang} onClear={clearAllPins} />
-                    ) : null}
+                    <BoardFootActions
+                      lang={settings.lang}
+                      showClear={pins.some((pin) => !isTutorialDummy(pin.id))}
+                      onClear={clearAllPins}
+                      onReplay={() => setTutReplay((n) => n + 1)}
+                    />
                     <DataSources lang={settings.lang} />
                   </>
                 ) : null}
@@ -2053,6 +2057,7 @@ export function Board() {
         setFilter={(next) => setFilter(next)}
         setLang={setLang}
         watchboardPending={watchboardUpdatePending}
+        replayToken={tutReplay}
         raiseBoard={() => {
           const apply = () => {
             if (sheetDrag.current) return;

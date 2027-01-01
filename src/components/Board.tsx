@@ -122,6 +122,7 @@ export function Board() {
     homeSeq,
     searchSeq,
     splashDone,
+    watchboardUpdatePending,
     addPin,
     openWatchboardSearch,
     goHome,
@@ -155,7 +156,7 @@ export function Board() {
   const [locateToken, setLocateToken] = useState(0);
   const [tutQuery, setTutQuery] = useState("");
   const [tutDummy, setTutDummy] = useState<Pin | null>(null);
-  const [tutDemoHold, setTutDemoHold] = useState(false);
+  const [tutHoldId, setTutHoldId] = useState<string | null>(null);
   const homeRef = useRef<HTMLDivElement>(null);
   const sheetBoxRef = useRef<HTMLElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -1530,9 +1531,10 @@ export function Board() {
         onDelete={() => {
           if (isTutorialDummy(pin.id)) {
             setTutDummy(null);
-            setTutDemoHold(false);
+            setTutHoldId(null);
             return;
           }
+          if (tutHoldId === pin.id) setTutHoldId(null);
           removePin(pin.id);
         }}
         onReorder={isTutorialDummy(pin.id) ? () => {} : movePin}
@@ -1540,7 +1542,7 @@ export function Board() {
           if (isTutorialDummy(pin.id)) return;
           openSaved(pin.id);
         }}
-        demoHold={tutDemoHold && isTutorialDummy(pin.id)}
+        demoHold={tutHoldId === pin.id}
         lineColors={
           pin.company === "mtr"
             ? mtrLineColorsAtStop(db, pin.stopId)
@@ -2029,10 +2031,8 @@ export function Board() {
         pins={pins}
         origin={origin}
         gps={devPin ? null : pos}
-        dummyPin={tutDummy}
-        setDummyPin={setTutDummy}
         setSearchQuery={setTutQuery}
-        setDemoHold={setTutDemoHold}
+        setHoldPin={setTutHoldId}
         openSaved={openSaved}
         openDraft={openDraft}
         closeToHome={goHome}
@@ -2040,8 +2040,24 @@ export function Board() {
         openSearch={openWatchboardSearch}
         locate={() => setLocateToken((n) => n + 1)}
         addPin={addPin}
+        removePin={removePin}
         setFilter={(next) => setFilter(next)}
         setLang={setLang}
+        watchboardPending={watchboardUpdatePending}
+        raiseBoard={() => {
+          const apply = () => {
+            if (sheetDrag.current) return;
+            const { lo, hi } = sheetRange(false, "all");
+            const target = clampSheet(Math.max(SHEET_DEFAULT, 0.64), lo, hi);
+            goSheet(target, { lo, hi });
+            pinMidRef.current = target;
+          };
+          apply();
+          requestAnimationFrame(() => {
+            apply();
+            requestAnimationFrame(apply);
+          });
+        }}
       />
     </div>
   );

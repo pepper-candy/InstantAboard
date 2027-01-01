@@ -3,10 +3,10 @@ import { t } from "./i18n";
 import { companyMode } from "./mode";
 import { nearbyPlaces } from "./stopIndex";
 import type { Company, EtaDb, Lang, Pin } from "./types";
-import { HANG_HAU, type LatLng } from "./geo";
+import type { LatLng } from "./geo";
 
 export const TUTORIAL_DUMMY_ID = "ia.tut.dummy";
-export const TUTORIAL_STEPS = 8;
+export const TUTORIAL_STEPS = 10;
 export const TUTORIAL_SEARCH = "792M";
 export const TUTORIAL_TYPE_MS = 250;
 export const TUTORIAL_TYPE_TAIL_MS = 1000;
@@ -15,12 +15,14 @@ export const TUTORIAL_SEARCH_PAUSE_MS = 900;
 export const STEP = {
   lang: 1,
   open: 2,
-  search: 3,
-  pick: 4,
-  star: 5,
-  home: 6,
-  dummy: 7,
-  locate: 8,
+  board: 3,
+  add: 4,
+  search: 5,
+  pick: 6,
+  locate: 7,
+  star: 8,
+  home: 9,
+  remove: 10,
 } as const;
 
 export type TutorialCopy = {
@@ -37,7 +39,21 @@ const COPY: Array<{ title: [string, string]; body: [string, string] }> = [
   },
   {
     title: ["Open a saved card", "打開收藏"],
-    body: ["Tap a starred card to see the route and its stops.", "輕觸收藏卡片，查看路線與沿途車站。"],
+    body: [
+      "Tap a starred card to see the route and its stops. If the board is empty, tap Next.",
+      "輕觸收藏卡片，查看路線與沿途車站。若時間板是空的，按「下一步」。",
+    ],
+  },
+  {
+    title: ["Return to the board", "返回時間板"],
+    body: [
+      "Tap the board button at the bottom left to close this route.",
+      "輕觸左下角的時間板按鈕，關閉這條路線。",
+    ],
+  },
+  {
+    title: ["Open search", "打開搜尋"],
+    body: ["The plus button at the bottom is where search opens.", "底部的加號就是搜尋入口。"],
   },
   {
     title: ["Search a route", "搜尋路線"],
@@ -46,6 +62,10 @@ const COPY: Array<{ title: [string, string]; body: [string, string] }> = [
   {
     title: ["Pick a result", "選擇結果"],
     body: ["Tap a search result to open that route.", "輕觸搜尋結果，開啟該路線。"],
+  },
+  {
+    title: ["Locate the closest stop", "定位最近車站"],
+    body: ["Locate jumps the map and selects the stop nearest to you.", "輕觸定位，地圖會跳到最接近你的車站。"],
   },
   {
     title: ["Star the route", "收藏路線"],
@@ -58,13 +78,9 @@ const COPY: Array<{ title: [string, string]; body: [string, string] }> = [
   {
     title: ["Hold to delete", "長按刪除"],
     body: [
-      "Press and hold a card, then DELETE. This practice card is not one of your real pins.",
-      "長按卡片，再按「刪除」。這張練習卡不是你的真實收藏。",
+      "Press and hold this new card, then DELETE. Only the route just starred is removed.",
+      "長按這張新卡片，再按「刪除」。只會刪除剛才收藏的路線。",
     ],
-  },
-  {
-    title: ["Locate the closest stop", "定位最近車站"],
-    body: ["Locate jumps the map and selects the stop nearest to you.", "輕觸定位，地圖會跳到最接近你的車站。"],
   },
 ];
 
@@ -114,91 +130,51 @@ function backup792M(db: EtaDb, pins: Pin[], at: LatLng): Pin | null {
     if (pins.some((p) => isSameWatchPin(db, p, pin))) continue;
     return pin;
   }
-  for (const [routeId, route] of ranked) {
-    const company = route.co.includes("ctb") ? "ctb" : route.co[0];
-    if (!company) continue;
-    const pin = pinFromRoute(db, routeId, route, company, at);
-    if (pin) return pin;
-  }
   return null;
 }
 
-/** Nearby bus/minibus when real GPS exists; 792M if not. Never uses Hang Hau as “here”. */
-export function pickTutorialSearchPin(db: EtaDb, pins: Pin[], gps: LatLng | null): Pin | null {
-  const fallbackAt = gps ?? HANG_HAU;
-  if (!gps) return backup792M(db, pins, fallbackAt);
-
-  const unsaved: Pin[] = [];
-  const saved: Pin[] = [];
-  const seen = new Set<string>();
-  for (const place of nearbyPlaces(db, gps, "all", [], [], [])) {
+/**
+ * First unsaved bus/minibus at the nearest stop, so the starred card sits
+ * near the top of a full board. Never returns a pin already on the board.
+ */
+export function pickNearestStationBusPin(db: EtaDb, pins: Pin[], at: LatLng): Pin | null {
+  for (const place of nearbyPlaces(db, at, "all", [], [], [])) {
     if (place.mode !== "bus" && place.mode !== "minibus") continue;
     for (const leg of place.routes) {
       const mode = companyMode(leg.company);
       if (mode !== "bus" && mode !== "minibus") continue;
-      if (seen.has(leg.routeId)) continue;
       const route = db.routeList[leg.routeId];
       if (!route) continue;
-      const pin = pinFromRoute(db, leg.routeId, route, leg.company, gps);
+      const pin = pinFromRoute(db, leg.routeId, route, leg.company, at);
       if (!pin) continue;
-      seen.add(leg.routeId);
-      if (pins.some((p) => isSameWatchPin(db, p, pin))) saved.push(pin);
-      else unsaved.push(pin);
+      if (pins.some((p) => isSameWatchPin(db, p, pin))) continue;
+      return pin;
     }
   }
-  const pool = unsaved.length ? unsaved : saved;
-  if (pool.length) return pool[Math.floor(Math.random() * pool.length)] ?? null;
-  return backup792M(db, pins, gps);
+  return null;
+}
+
+function anyUnsavedBusPin(db: EtaDb, pins: Pin[], at: LatLng): Pin | null {
+  for (const [routeId, route] of Object.entries(db.routeList)) {
+    const company = route.co.find((co) => co === "kmb" || co === "ctb" || co === "gmb");
+    if (!company) continue;
+    const pin = pinFromRoute(db, routeId, route, company, at);
+    if (!pin) continue;
+    if (pins.some((p) => isSameWatchPin(db, p, pin))) continue;
+    return pin;
+  }
+  return null;
+}
+
+/** Unsaved nearby bus/minibus first so step 10 can delete only the tutorial pin. */
+export function pickTutorialSearchPin(db: EtaDb, pins: Pin[], gps: LatLng | null, origin: LatLng): Pin | null {
+  const at = gps ?? origin;
+  return pickNearestStationBusPin(db, pins, at) ?? backup792M(db, pins, at) ?? anyUnsavedBusPin(db, pins, at);
 }
 
 export function tutorialSearchQuery(db: EtaDb | null, pin: Pin | null): string {
   if (!pin || !db) return TUTORIAL_SEARCH;
   return db.routeList[pin.routeId]?.route.trim() || TUTORIAL_SEARCH;
-}
-
-const DUMMY_PREFER: Array<{ route: string; company: Company }> = [
-  { route: "1", company: "kmb" },
-  { route: "104", company: "kmb" },
-  { route: "6", company: "kmb" },
-  { route: "11", company: "kmb" },
-];
-
-/** In-memory practice pin. Never written to ia.v1.pins. */
-export function buildTutorialDummyPin(db: EtaDb, pins: Pin[], origin: LatLng): Pin | null {
-  const blocked = new Set(pins.map((p) => `${p.routeId}:${p.stopId}`));
-  const tryMake = (routeId: string, route: (typeof db.routeList)[string], company: Company): Pin | null => {
-    const near = nearestStop(db, route, company, origin);
-    if (!near) return null;
-    const key = `${routeId}:${near.stopId}`;
-    if (blocked.has(key)) return null;
-    if (pins.some((p) => isSameWatchPin(db, p, { ...p, routeId, company, stopId: near.stopId, stopSeq: near.stopSeq }))) {
-      return null;
-    }
-    return {
-      id: TUTORIAL_DUMMY_ID,
-      routeId,
-      company,
-      stopId: near.stopId,
-      stopSeq: near.stopSeq,
-      auto: false,
-    };
-  };
-  for (const spec of DUMMY_PREFER) {
-    const hit = Object.entries(db.routeList).find(
-      ([, route]) => route.route.toUpperCase() === spec.route && route.co.includes(spec.company),
-    );
-    if (!hit) continue;
-    const pin = tryMake(hit[0], hit[1], spec.company);
-    if (pin) return pin;
-  }
-  for (const [routeId, route] of Object.entries(db.routeList)) {
-    const company = route.co.find((co) => co === "kmb" || co === "ctb" || co === "gmb");
-    if (!company) continue;
-    if (preferCtb792M(route) || route.route.toUpperCase() === "91M") continue;
-    const pin = tryMake(routeId, route, company);
-    if (pin) return pin;
-  }
-  return null;
 }
 
 export function isTutorialDummy(id: string): boolean {

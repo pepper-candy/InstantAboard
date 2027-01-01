@@ -40,6 +40,7 @@ export function TutorialOverlay({
   const [hole, setHole] = useState<Hole | null>(null);
   const [mounted, setMounted] = useState(false);
   const langStep = step === STEP.lang;
+  const navStep = step === STEP.board || step === STEP.add;
 
   useEffect(() => {
     setMounted(true);
@@ -90,7 +91,7 @@ export function TutorialOverlay({
           <span className="tut-hole" style={{ left: hole.x, top: hole.y, width: hole.w, height: hole.h }} />
         ) : null}
       </div>
-      <div className="tut-card">
+      <div className={`tut-card${navStep ? " is-nav" : ""}`}>
         <div className="tut-mascot" aria-hidden>
           <span className="tut-emoji">🍬</span>
         </div>

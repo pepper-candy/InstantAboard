@@ -3370,6 +3370,17 @@ html[data-lang="en"] .launch-status .launch-zh {
   color: var(--bg);
 }
 
+.tut-card.is-nav {
+  bottom: calc(88px + env(safe-area-inset-bottom));
+}
+
+/* Keep one watch-pin slot above the tutorial card on the mobile sheet. */
+@media (max-width: 839px) {
+  body.ia-tut-pin .home:not(.is-search-sheet) {
+    --sheet-h: 64dvh !important;
+  }
+}
+
 @media (min-width: 840px) {
   .tut-card {
     left: auto;
@@ -3378,5 +3389,9 @@ html[data-lang="en"] .launch-status .launch-zh {
     max-width: calc(520px - 32px);
     margin: 0;
     bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+
+  .tut-card.is-nav {
+    bottom: calc(96px + env(safe-area-inset-bottom));
   }
 }

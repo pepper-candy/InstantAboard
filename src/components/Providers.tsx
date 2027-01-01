@@ -70,6 +70,7 @@ type AppCtx = {
   openWatchboardSearch: () => void;
   searchSeq: number;
   splashDone: boolean;
+  watchboardUpdatePending: boolean;
 };
 
 const Ctx = createContext<AppCtx | null>(null);
@@ -227,6 +228,7 @@ export function Providers({ children }: { children: ReactNode }) {
       openWatchboardSearch,
       searchSeq,
       splashDone,
+      watchboardUpdatePending,
     }),
     [
       db,
@@ -271,6 +273,7 @@ export function Providers({ children }: { children: ReactNode }) {
       openWatchboardSearch,
       searchSeq,
       splashDone,
+      watchboardUpdatePending,
     ],
   );
 

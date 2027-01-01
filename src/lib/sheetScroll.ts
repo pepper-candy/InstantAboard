@@ -264,17 +264,21 @@ export function clearTutorialPinPad() {
   }
 }
 
-/** Scroll a watch pin so it sits below the chips and above the tutorial card. */
-export function scrollTutorialPinIntoView(pinId: string): boolean {
+function tutorialPinSlot(pinId: string): {
+  el: HTMLElement;
+  scroller: HTMLElement;
+  top: number;
+  ceiling: number;
+  box: DOMRect;
+} | null {
   const wrap = document.querySelector(`[data-tut-pin="${CSS.escape(pinId)}"]`);
-  if (!(wrap instanceof HTMLElement)) return false;
+  if (!(wrap instanceof HTMLElement)) return null;
   const card = wrap.querySelector("article.card");
   const el = card instanceof HTMLElement ? card : wrap;
   const scroller = el.closest(".sheet-body");
-  if (!(scroller instanceof HTMLElement)) return false;
+  if (!(scroller instanceof HTMLElement)) return null;
   const box = el.getBoundingClientRect();
-  if (box.width < 8 || box.height < 8) return false;
-
+  if (box.width < 8 || box.height < 8) return null;
   const chips = scroller.querySelector(".chips");
   const top =
     (chips instanceof HTMLElement ? chips.getBoundingClientRect().bottom : scroller.getBoundingClientRect().top) +
@@ -282,9 +286,25 @@ export function scrollTutorialPinIntoView(pinId: string): boolean {
   const tut = document.querySelector(".tut-card");
   const ceiling =
     tut instanceof HTMLElement ? tut.getBoundingClientRect().top - 10 : scroller.getBoundingClientRect().bottom;
-  const visible = box.top >= top - 2 && box.bottom <= ceiling + 2 && box.top < ceiling;
-  if (visible) return true;
+  return { el, scroller, top, ceiling, box };
+}
 
+/** True when the pin header sits below the chips and above the tutorial card. */
+export function tutorialPinClearlyVisible(pinId: string): boolean {
+  const slot = tutorialPinSlot(pinId);
+  if (!slot) return false;
+  const { box, top, ceiling } = slot;
+  const shown = Math.min(box.height, 88);
+  return box.top >= top - 2 && box.top + shown <= ceiling + 2 && box.top < ceiling;
+}
+
+/** Scroll a watch pin so it sits below the chips and above the tutorial card. */
+export function scrollTutorialPinIntoView(pinId: string): boolean {
+  const slot = tutorialPinSlot(pinId);
+  if (!slot) return false;
+  if (tutorialPinClearlyVisible(pinId)) return true;
+
+  const { el, scroller } = slot;
   const needPad = Math.max(160, Math.ceil(scroller.clientHeight - 32));
   const curPad = parseFloat(scroller.style.paddingBottom) || 0;
   if (curPad < needPad) {
@@ -292,7 +312,6 @@ export function scrollTutorialPinIntoView(pinId: string): boolean {
     scroller.setAttribute(TUT_PAD_ATTR, "1");
   }
   void el.offsetWidth;
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  jumpSheetCardTop(el, scroller, !reduce);
-  return true;
+  jumpSheetCardTop(el, scroller, false);
+  return tutorialPinClearlyVisible(pinId);
 }

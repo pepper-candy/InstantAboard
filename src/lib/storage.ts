@@ -149,12 +149,9 @@ export function saveTutorialStatus(status: TutorialStatus): void {
   localStorage.setItem(TUTORIAL_KEY, JSON.stringify({ status }));
 }
 
-/** Show until the user presses Done. Skip / pending / mid-run reload all resume from step 1. */
+/** Show until the user presses Done — including existing users with saved pins. */
 export function shouldShowTutorial(): boolean {
-  const status = loadTutorialStatus();
-  if (status === "done") return false;
-  if (status === "pending" || status === "skipped") return true;
-  return captureFirstVisit();
+  return loadTutorialStatus() !== "done";
 }
 
 export function loadIncidentReadIds(): string[] {

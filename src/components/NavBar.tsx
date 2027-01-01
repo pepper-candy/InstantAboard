@@ -87,6 +87,7 @@ export function NavBar() {
       <Link
         href="/"
         className={`nav-btn ${home ? "is-on" : ""}`}
+        data-tut="board"
         aria-label="Board"
         aria-current={home ? "page" : undefined}
         onClick={(e) => {
@@ -99,6 +100,7 @@ export function NavBar() {
       <Link
         href="/add"
         className={`nav-btn ${add ? "is-on" : ""}`}
+        data-tut="add"
         aria-label="Add"
         aria-current={add ? "page" : undefined}
         onClick={(e) => {

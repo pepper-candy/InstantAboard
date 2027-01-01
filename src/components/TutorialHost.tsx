@@ -2,13 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LatLng } from "@/lib/geo";
-import { clearTutorialPinPad, scrollTutorialPinIntoView } from "@/lib/sheetScroll";
+import { isSameWatchPin } from "@/lib/nearest";
+import { clearTutorialPinPad, scrollTutorialPinIntoView, tutorialPinClearlyVisible } from "@/lib/sheetScroll";
 import { saveTutorialStatus, shouldShowTutorial } from "@/lib/storage";
 import {
-  buildTutorialDummyPin,
   pickTutorialSearchPin,
   STEP,
-  TUTORIAL_DUMMY_ID,
   TUTORIAL_SEARCH_PAUSE_MS,
   TUTORIAL_STEPS,
   TUTORIAL_TYPE_MS,
@@ -34,6 +33,32 @@ function click(selector: string): boolean {
   return true;
 }
 
+function holeSelector(step: number, starredId: string | null, hasSaved: boolean): string | null {
+  switch (step) {
+    case STEP.lang:
+      return null;
+    case STEP.open:
+      return hasSaved ? '[data-tut="saved-pin"]' : null;
+    case STEP.board:
+      return '[data-tut="board"]';
+    case STEP.add:
+      return '[data-tut="add"]';
+    case STEP.search:
+      return '[data-tut="search"]';
+    case STEP.pick:
+      return '[data-tut="search-hit"]';
+    case STEP.locate:
+      return '[data-tut="locate"]';
+    case STEP.star:
+      return '[data-tut="star"]';
+    case STEP.home:
+    case STEP.remove:
+      return starredId ? `[data-tut-pin="${CSS.escape(starredId)}"]` : null;
+    default:
+      return null;
+  }
+}
+
 export function TutorialHost({
   lang,
   splashDone,
@@ -42,10 +67,8 @@ export function TutorialHost({
   pins,
   origin,
   gps,
-  dummyPin,
-  setDummyPin,
   setSearchQuery,
-  setDemoHold,
+  setHoldPin,
   openSaved,
   openDraft,
   closeToHome,
@@ -53,8 +76,11 @@ export function TutorialHost({
   openSearch,
   locate,
   addPin,
+  removePin,
   setFilter,
   setLang,
+  raiseBoard,
+  watchboardPending,
 }: {
   lang: Lang;
   splashDone: boolean;
@@ -63,10 +89,8 @@ export function TutorialHost({
   pins: Pin[];
   origin: LatLng;
   gps: LatLng | null;
-  dummyPin: Pin | null;
-  setDummyPin: (pin: Pin | null) => void;
   setSearchQuery: (q: string) => void;
-  setDemoHold: (on: boolean) => void;
+  setHoldPin: (id: string | null) => void;
   openSaved: (id: string) => void;
   openDraft: (pin: Pin) => void;
   closeToHome: () => void;
@@ -74,39 +98,43 @@ export function TutorialHost({
   openSearch: () => void;
   locate: () => void;
   addPin: (pin: Pin) => void;
+  removePin: (id: string) => void;
   setFilter: (filter: "all") => void;
   setLang: (lang: Lang) => void;
+  raiseBoard: () => void;
+  watchboardPending: boolean;
 }) {
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [searchLabel, setSearchLabel] = useState("");
+  const [starredId, setStarredId] = useState<string | null>(null);
   const gen = useRef({ n: 0 });
   const backing = useRef(false);
   const searchPin = useRef<Pin | null>(null);
   const openedId = useRef<string | null>(null);
   const startIds = useRef<Set<string>>(new Set());
+  const started = useRef(false);
   const pinsRef = useRef(pins);
   pinsRef.current = pins;
-  const dummyRef = useRef(dummyPin);
-  dummyRef.current = dummyPin;
   const queryRef = useRef("");
   const closed = useRef(false);
+  const raiseRef = useRef(raiseBoard);
+  raiseRef.current = raiseBoard;
 
   const finish = useCallback(() => {
     gen.current.n += 1;
     closed.current = true;
     saveTutorialStatus("done");
-    setDummyPin(null);
-    setDemoHold(false);
+    setHoldPin(null);
     setSearchQuery("");
     queryRef.current = "";
     setBusy(false);
     setStep(0);
     clearTutorialPinPad();
     closeToHome();
-  }, [closeToHome, setDemoHold, setDummyPin, setSearchQuery]);
+  }, [closeToHome, setHoldPin, setSearchQuery]);
 
-  const firstRealId = () => pinsRef.current.find((p) => p.id !== TUTORIAL_DUMMY_ID)?.id;
+  const firstRealId = () => pinsRef.current[0]?.id;
   const savedOpenId = () => openedId.current ?? firstRealId();
 
   const ensureSearchPin = useCallback(
@@ -116,82 +144,89 @@ export function TutorialHost({
         setSearchLabel(queryRef.current);
         return searchPin.current;
       }
-      const pin = pickTutorialSearchPin(database, pinsRef.current, gps);
+      const pin = pickTutorialSearchPin(database, pinsRef.current, gps, origin);
       searchPin.current = pin;
       queryRef.current = tutorialSearchQuery(database, pin);
       setSearchLabel(queryRef.current);
       return pin;
     },
-    [gps],
+    [gps, origin],
   );
 
   useEffect(() => {
-    if (closed.current || !shouldShowTutorial() || !splashDone || !pinsReady || !db || step !== 0) return;
+    if (
+      closed.current ||
+      !shouldShowTutorial() ||
+      !splashDone ||
+      !pinsReady ||
+      watchboardPending ||
+      !db ||
+      step !== 0
+    ) {
+      return;
+    }
     saveTutorialStatus("pending");
     startIds.current = new Set(pins.map((p) => p.id));
+    started.current = true;
+    setStarredId(null);
     setFilter("all");
     setStep(STEP.lang);
-  }, [splashDone, pinsReady, db, step, pins, setFilter]);
+    raiseRef.current();
+  }, [splashDone, pinsReady, watchboardPending, db, step, pins, setFilter]);
 
-  const starredId = pins.find((p) => !startIds.current.has(p.id) && p.id !== TUTORIAL_DUMMY_ID)?.id ?? null;
+  useEffect(() => {
+    if (!started.current || step < STEP.star) return;
+    setStarredId((cur) => {
+      if (cur && !startIds.current.has(cur) && pins.some((p) => p.id === cur)) return cur;
+      return pins.find((p) => !startIds.current.has(p.id))?.id ?? null;
+    });
+  }, [pins, step]);
 
   const restore = useCallback(
     async (next: number) => {
       if (!db) return;
       const mine = ++gen.current.n;
       try {
-        if (next === STEP.lang || next === STEP.open) {
-          setDummyPin(null);
-          setDemoHold(false);
+        setHoldPin(null);
+        if (next === STEP.lang || next === STEP.open || next === STEP.add || next === STEP.home) {
           setSearchQuery("");
           closeToHome();
           setFilter("all");
-        } else if (next === STEP.search) {
-          setDummyPin(null);
-          setDemoHold(false);
+          await sleep(80, gen.current, mine);
+          raiseBoard();
+        } else if (next === STEP.board) {
           setSearchQuery("");
           closeSearch();
           setFilter("all");
           const id = savedOpenId();
           if (id) openSaved(id);
-        } else if (next === STEP.pick) {
-          setDummyPin(null);
-          setDemoHold(false);
+        } else if (next === STEP.search) {
           ensureSearchPin(db);
           openSearch();
           setSearchQuery(queryRef.current);
-        } else if (next === STEP.star) {
-          setDummyPin(null);
-          setDemoHold(false);
+        } else if (next === STEP.pick) {
+          ensureSearchPin(db);
+          openSearch();
+          setSearchQuery(queryRef.current);
+        } else if (next === STEP.locate || next === STEP.star) {
           closeSearch();
           if (starredId) openSaved(starredId);
           else {
             const pin = searchPin.current ?? ensureSearchPin(db);
             if (pin) openDraft(pin);
           }
-        } else if (next === STEP.home) {
-          setDummyPin(null);
-          setDemoHold(false);
+          if (next === STEP.locate) {
+            await sleep(400, gen.current, mine);
+            locate();
+          }
+        } else if (next === STEP.remove) {
           setSearchQuery("");
           closeToHome();
           setFilter("all");
-        } else if (next === STEP.dummy) {
-          setSearchQuery("");
-          closeToHome();
-          setFilter("all");
-          const dummy = dummyRef.current ?? buildTutorialDummyPin(db, pinsRef.current, origin);
-          if (dummy) setDummyPin(dummy);
-          setDemoHold(false);
+          await sleep(80, gen.current, mine);
+          raiseBoard();
           await sleep(400, gen.current, mine);
-          setDemoHold(true);
-        } else if (next === STEP.locate) {
-          setDummyPin(null);
-          setDemoHold(false);
-          const id = starredId ?? firstRealId();
-          if (id) openSaved(id);
-          else if (searchPin.current) openDraft(searchPin.current);
-          await sleep(400, gen.current, mine);
-          locate();
+          if (starredId) setHoldPin(starredId);
         }
       } catch {
         /* aborted */
@@ -206,10 +241,9 @@ export function TutorialHost({
       openDraft,
       openSaved,
       openSearch,
-      origin,
-      setDemoHold,
-      setDummyPin,
+      raiseBoard,
       setFilter,
+      setHoldPin,
       setSearchQuery,
       starredId,
     ],
@@ -220,32 +254,34 @@ export function TutorialHost({
       if (!db) return;
       const mine = ++gen.current.n;
       try {
-        if (next === STEP.search) {
+        if (next === STEP.open || next === STEP.add) {
+          raiseBoard();
+        } else if (next === STEP.search) {
           ensureSearchPin(db);
+        } else if (next === STEP.locate) {
+          await sleep(400, gen.current, mine);
+          locate();
         } else if (next === STEP.home) {
           setSearchQuery("");
           closeToHome();
           setFilter("all");
-        } else if (next === STEP.dummy) {
-          const dummy = dummyRef.current ?? buildTutorialDummyPin(db, pinsRef.current, origin);
-          if (dummy) setDummyPin(dummy);
-          setDemoHold(false);
+          setHoldPin(null);
+          await sleep(80, gen.current, mine);
+          raiseBoard();
+        } else if (next === STEP.remove) {
+          setSearchQuery("");
+          closeToHome();
+          setFilter("all");
+          await sleep(80, gen.current, mine);
+          raiseBoard();
           await sleep(400, gen.current, mine);
-          setDemoHold(true);
-        } else if (next === STEP.locate) {
-          setDummyPin(null);
-          setDemoHold(false);
-          const id = starredId ?? firstRealId();
-          if (id) openSaved(id);
-          else if (searchPin.current) openDraft(searchPin.current);
-          await sleep(400, gen.current, mine);
-          locate();
+          if (starredId) setHoldPin(starredId);
         }
       } catch {
         /* aborted */
       }
     },
-    [closeToHome, db, ensureSearchPin, locate, openDraft, openSaved, origin, setDemoHold, setDummyPin, setFilter, setSearchQuery, starredId],
+    [closeToHome, db, ensureSearchPin, locate, raiseBoard, setFilter, setHoldPin, setSearchQuery, starredId],
   );
 
   useEffect(() => {
@@ -259,33 +295,54 @@ export function TutorialHost({
   }, [step]);
 
   useEffect(() => {
-    if (step !== STEP.home || !starredId) return;
+    const showPin =
+      step === STEP.lang || step === STEP.open || step === STEP.add || step === STEP.home || step === STEP.remove;
+    document.body.classList.toggle("ia-tut-pin", showPin);
+    if (showPin) raiseRef.current();
+    return () => document.body.classList.remove("ia-tut-pin");
+  }, [step]);
+
+  useEffect(() => {
+    if ((step !== STEP.home && step !== STEP.remove) || !starredId) return;
     let alive = true;
     const reveal = () => {
       if (!alive) return false;
-      return scrollTutorialPinIntoView(starredId);
+      raiseRef.current();
+      return scrollTutorialPinIntoView(starredId) || tutorialPinClearlyVisible(starredId);
     };
     if (reveal()) return;
     const timer = window.setInterval(() => {
       if (reveal()) window.clearInterval(timer);
     }, 50);
-    const stop = window.setTimeout(() => window.clearInterval(timer), 2000);
+    const stop = window.setTimeout(() => window.clearInterval(timer), 3000);
     return () => {
       alive = false;
       window.clearInterval(timer);
       window.clearTimeout(stop);
     };
-  }, [step, starredId]);
+  }, [step, starredId, raiseBoard]);
 
   useEffect(() => {
-    if (step === STEP.home) return;
+    if (step === STEP.home || step === STEP.remove) return;
     clearTutorialPinPad();
   }, [step]);
 
   const onNext = async () => {
     if (busy || !db) return;
     if (step >= TUTORIAL_STEPS) {
-      finish();
+      const mine = ++gen.current.n;
+      setBusy(true);
+      try {
+        const id = starredId;
+        if (id && !startIds.current.has(id)) {
+          if (!click(`[data-tut-pin="${CSS.escape(id)}"] .pin-del-x`)) removePin(id);
+          await sleep(400, gen.current, mine);
+        }
+      } catch {
+        /* aborted */
+      } finally {
+        finish();
+      }
       return;
     }
     const mine = ++gen.current.n;
@@ -297,6 +354,10 @@ export function TutorialHost({
           openedId.current = id;
           openSaved(id);
         }
+      } else if (step === STEP.board) {
+        if (!click('[data-tut="board"]')) closeToHome();
+      } else if (step === STEP.add) {
+        if (!click('[data-tut="add"]')) openSearch();
       } else if (step === STEP.search) {
         const pin = ensureSearchPin(db);
         searchPin.current = pin;
@@ -319,13 +380,24 @@ export function TutorialHost({
         if (pin) openDraft(pin);
       } else if (step === STEP.star) {
         const pin = searchPin.current;
-        if (!click('.chip-star[aria-pressed="false"]') && pin) {
-          addPin({ ...pin, id: crypto.randomUUID() });
-        }
-      } else if (step === STEP.dummy) {
-        if (!click('[data-tut="dummy-pin"] .pin-del-x')) {
-          setDummyPin(null);
-          setDemoHold(false);
+        const already = Boolean(pin && pinsRef.current.some((p) => isSameWatchPin(db, p, pin)));
+        if (!already) {
+          const before = new Set(pinsRef.current.map((p) => p.id));
+          if (!click('.chip-star[aria-pressed="false"]') && pin) {
+            const id = crypto.randomUUID();
+            setStarredId(id);
+            addPin({ ...pin, id });
+          } else {
+            const deadline = Date.now() + 1200;
+            while (Date.now() < deadline) {
+              await sleep(50, gen.current, mine);
+              const extra = pinsRef.current.find((p) => !before.has(p.id) && !startIds.current.has(p.id));
+              if (extra) {
+                setStarredId(extra.id);
+                break;
+              }
+            }
+          }
         }
       }
       setStep((n) => n + 1);
@@ -355,30 +427,11 @@ export function TutorialHost({
 
   if (step < 1) return null;
 
-  const selector =
-    step === STEP.lang
-      ? null
-      : step === STEP.open
-        ? '[data-tut="saved-pin"]'
-        : step === STEP.search
-          ? ".route-eta-card"
-          : step === STEP.pick
-            ? '[data-tut="search-hit"]'
-            : step === STEP.star
-              ? '[data-tut="star"]'
-              : step === STEP.home
-                ? starredId
-                  ? `[data-tut-pin="${CSS.escape(starredId)}"]`
-                  : '[data-tut="saved-pin"]'
-                : step === STEP.dummy
-                  ? '[data-tut="dummy-pin"]'
-                  : '[data-tut="locate"]';
-
   return (
     <TutorialOverlay
       lang={lang}
       step={step}
-      selector={selector}
+      selector={holeSelector(step, starredId, pins.length > 0)}
       searchQuery={searchLabel || tutorialSearchQuery(db, searchPin.current)}
       onPrev={onPrev}
       onNext={() => void onNext()}

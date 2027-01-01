@@ -87,8 +87,8 @@ On an MTR station peek the mode chip is hidden; a **×** closes the checkup.
 ## Taxi, ferry, tram
 
 - Taxi stands labelled urban / NT / Lantau (red / green / blue). Map tap ↔ list highlight in one click
-- Ferry piers: scheduled or live Sun Ferry ETAs where available
-- Tram: scheduled headways (no official next-tram ETA on data.gov.hk)
+- Ferry follows the **bus** family: route badge, destination, ETAs on the home list, map, and detail. Sun Ferry and HKKF show a **Departs / Arrives** pair when the live feed has times; empty HKKF falls back to the timetable (labelled, not live). Fortune Ferry and kaito stay on published schedules. Map boats use GPS only — no invented live position
+- Tram follows the **MTR** family: stop-to-stop station cards, service hours in place of ETAs, no boarding fare, no simulated tram on the map. There is no live tram ETA (Hong Kong Tramways permission pending). The old Simulated / 模擬 label is gone
 
 ## Add
 
@@ -103,6 +103,8 @@ Stop list, live ETAs, OSM polyline, estimated vehicle from ETAs (`est.`). Real G
 - Dark / light and EN / 繁中 (stop names and chrome)
 - PWA manifest + service worker
 - Offline toast; ETAs retry when the connection returns
+- Incident toast from Transport Department Special Traffic News plus MTR delay / special-arrangement messages (not filtered by district). Tap to read the notices
+- First visit after the launch splash: a 7-step tutorial (emoji mascot placeholder, Next / Skip, `n/total`). Completion is stored in `ia.v1.tutorial` and does not touch saved pins. A practice card used for delete is in-memory only
 - Hardware back closes search → peek → detail before leaving home
 
 ## Dev (hidden)
@@ -123,8 +125,10 @@ All live feeds are keyless and fetched in the browser.
 | NLB | https://rt.data.gov.hk/v2/transport/nlb/ |
 | MTR Bus | `POST` https://rt.data.gov.hk/v1/transport/mtr/bus/getSchedule (`busLocation`) |
 | Sun Ferry | https://www.sunferry.com.hk/eta/?route=NPHH |
-| Other ferries | Scheduled times from the hkbus index (`freq`); pier list preprocessed from TD ferry GeoJSON (`public/data/ferry-piers.json`) |
-| Tram | **No public next-tram ETA on data.gov.hk** (stops dataset only). Stops/routes preprocessed from TD `JSON_TRAM.json`. Headways use a scheduled frequency. An unofficial `hktramways.com/nextTram/geteat.php` exists but is not a government feed and returned empty XML when checked. |
+| HKKF | https://www.hkkfeta.com/opendata/eta/{route_id}/{inbound\|outbound} ([DATA.GOV.HK](https://data.gov.hk/en-data/dataset/hkkf-hkkfdata-hkkf-eta-data)); empty feed → timetable |
+| Other ferries | Fortune Ferry and kaito: scheduled times from the hkbus index (`freq`) / kaito timetable. Pier list preprocessed from TD ferry GeoJSON (`public/data/ferry-piers.json`) |
+| Special traffic news | https://www.td.gov.hk/en/special_news/trafficnews.xml (English XML includes Chinese fields) |
+| Tram | **No public next-tram ETA.** Stops/routes preprocessed from TD `JSON_TRAM.json`. Detail shows stop service hours. Do not use unofficial `hktramways.com` / `geteat.php`. |
 
 Route and stop index: [routeFareList.min.json](https://data.hkbus.app/routeFareList.min.json) from [hkbus/hk-bus-crawling](https://github.com/hkbus/hk-bus-crawling), **GPL-2.0**. Used at runtime only; this app does not relicense that dataset.
 
@@ -132,7 +136,7 @@ TD [routes-and-fares GeoJSON](https://static.data.gov.hk/td/routes-fares-geojson
 
 Taxi stands: Transport Department CSDI dataset, preprocessed at build into `public/data/taxi-stands.json`.
 
-TD licensed-ferry timetable CSVs on data.gov.hk are per-route files without a single CORS-open bulk URL. Build-time preprocess therefore uses TD ferry GeoJSON for pier/destination lists, and live/scheduled departures come from Sun Ferry ETA plus hkbus `freq` (itself derived from TD timetables).
+TD licensed-ferry timetable CSVs on data.gov.hk are per-route files without a single CORS-open bulk URL. Build-time preprocess therefore uses TD ferry GeoJSON for pier/destination lists. Live departures come from Sun Ferry and HKKF open ETA feeds where they have times; otherwise hkbus `freq` (itself derived from TD timetables).
 
 ## Develop
 

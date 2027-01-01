@@ -39,7 +39,7 @@ export function TramHoursPanel({
   const { rows, has } = data;
   return (
     <div className="mtr-hours-panel" onClick={(e) => e.stopPropagation()}>
-      <p className="mtr-hours-title">{t(lang, "First / last tram (reference)", "頭班車 / 尾班車（僅供參考）")}</p>
+      <p className="mtr-hours-title">{t(lang, "First / last tram", "頭班車 / 尾班車")}</p>
       {has ? (
         rows.map((row) => <HourBlock key={`${row.dest.en}-${row.first}`} lang={lang} hours={row} />)
       ) : (

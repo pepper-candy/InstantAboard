@@ -453,7 +453,7 @@ export function boardMid(route: boolean, filter: BoardFilter, lo: number, hi: nu
   if (stopPeeks.length > 1) return hi;
   const stopPeekMid = measureStopPeekMid();
   if (stopPeekMid != null) return clampSheet(stopPeekMid, lo, hi);
-  if (filter === "bus" || filter === "minibus") return hi;
+  if (filter === "bus" || filter === "minibus" || filter === "ferry") return hi;
   return clampSheet(measureSheetMid(filter) ?? SHEET_DEFAULT, lo, hi);
 }
 

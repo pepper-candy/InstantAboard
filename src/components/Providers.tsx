@@ -12,9 +12,11 @@ import { usePins } from "@/hooks/usePins";
 import { useSettings } from "@/hooks/useSettings";
 import { HkBasemapProvider } from "@/hooks/useHkBasemap";
 import { GpsToast } from "./GpsToast";
+import { IncidentToast } from "./IncidentToast";
 import { LaunchOverlay } from "./LaunchOverlay";
 import { OfflineToast } from "./OfflineToast";
 import { WatchboardUpdate } from "./WatchboardUpdate";
+import { captureFirstVisit } from "@/lib/storage";
 import { ensureSearchLayer, getTopLayer, hasLayer } from "@/lib/backLayer";
 import { DEV_OFF, loadDev, saveDev, type DevPinMode, type DevState } from "@/lib/devMode";
 import { HANG_HAU, type LatLng } from "@/lib/geo";
@@ -66,6 +68,7 @@ type AppCtx = {
   homeSeq: number;
   openWatchboardSearch: () => void;
   searchSeq: number;
+  splashDone: boolean;
 };
 
 const Ctx = createContext<AppCtx | null>(null);
@@ -124,7 +127,9 @@ function useDevSession() {
 }
 
 export function Providers({ children }: { children: ReactNode }) {
+  captureFirstVisit();
   const { settings, hydrated, toggleLang, toggleTheme, setFilter, markSeeded } = useSettings();
+  const [splashDone, setSplashDone] = useState(false);
   const { db, error } = useDb();
   const { dev, armed, armDev, confirmDev, cancelDev, exitDev, setDevPinMode, setDevShowAll, setDevSpot } = useDevSession();
   const pinMode = dev.pinMode;
@@ -219,6 +224,7 @@ export function Providers({ children }: { children: ReactNode }) {
       homeSeq,
       openWatchboardSearch,
       searchSeq,
+      splashDone,
     }),
     [
       db,
@@ -261,6 +267,7 @@ export function Providers({ children }: { children: ReactNode }) {
       homeSeq,
       openWatchboardSearch,
       searchSeq,
+      splashDone,
     ],
   );
 
@@ -276,9 +283,13 @@ export function Providers({ children }: { children: ReactNode }) {
           hydrated={hydrated}
           pos={pinSpot ?? pos}
           gpsDenied={gpsDenied}
+          onFinished={() => setSplashDone(true)}
         />
-        <OfflineToast lang={settings.lang} />
-        <GpsToast lang={settings.lang} denied={gpsDenied} />
+        <div className="toast-stack">
+          <OfflineToast lang={settings.lang} />
+          <GpsToast lang={settings.lang} denied={gpsDenied} />
+          <IncidentToast lang={settings.lang} />
+        </div>
         <WatchboardUpdate
           db={db}
           pins={resolved}

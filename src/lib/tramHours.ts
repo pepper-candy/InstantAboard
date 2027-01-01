@@ -1,5 +1,4 @@
 import { nameOf } from "./i18n";
-import { hktParts, hktYmd } from "./time";
 import type { Lang, RouteListEntry, Terminal } from "./types";
 
 /** Encoded from HK Tramways schedules-fares + TD Tramways Schedule of Services (not live). */
@@ -24,7 +23,7 @@ export type TramCorridor = {
   /** First/last departure from a toward b / from b toward a. */
   hoursAb: TramHourDay;
   hoursBa: TramHourDay;
-  /** Typical headway used for the map sim (minutes). */
+  /** Typical published headway (minutes). */
   headwayMin: number;
   /** Published headway label. */
   headwayEn: string;
@@ -141,13 +140,6 @@ export function tramCorridorOf(route: RouteListEntry): TramCorridor | null {
   return CORRIDORS.find((row) => row.key === key) ?? null;
 }
 
-export function tramDayKind(holidays: string[], at = new Date()): TramDayKind {
-  const p = hktParts(at);
-  if (p.weekday === 0 || holidays.includes(hktYmd(at))) return "sun";
-  if (p.weekday === 6) return "sat";
-  return "wd";
-}
-
 export function spanForDay(day: TramHourDay, kind: TramDayKind): TramClockSpan {
   if (kind === "sat") return day.sat ?? day.wd;
   if (kind === "sun") return day.sun ?? day.sat ?? day.wd;
@@ -164,19 +156,6 @@ function formatClock(min: number): string {
   return `${String(Math.floor(wrap / 60)).padStart(2, "0")}:${String(wrap % 60).padStart(2, "0")}`;
 }
 
-/** Inclusive window on a 48h clock so last-after-midnight works. */
-export function serviceWindow(span: TramClockSpan): { start: number; end: number } {
-  const start = clockMin(span.first);
-  let end = clockMin(span.last);
-  if (end <= start) end += 1440;
-  return { start, end };
-}
-
-export function nowMinutesHkt(at = new Date()): number {
-  const p = hktParts(at);
-  return p.hour * 60 + p.minute + p.second / 60;
-}
-
 function towardB(route: RouteListEntry, corridor: TramCorridor): boolean {
   const orig = endKey(route.orig);
   const dest = endKey(route.dest);
@@ -185,12 +164,6 @@ function towardB(route: RouteListEntry, corridor: TramCorridor): boolean {
   if (orig === a && dest === b) return true;
   if (orig === b && dest === a) return false;
   return dest === b || orig === a;
-}
-
-export function tramTripDurationMin(route: RouteListEntry): number | null {
-  const corridor = tramCorridorOf(route);
-  if (!corridor) return null;
-  return towardB(route, corridor) ? corridor.durationAb : corridor.durationBa;
 }
 
 export type TramStopHours = {
@@ -242,32 +215,6 @@ export function tramHoursAtStop(route: RouteListEntry, stopSeq: number): TramSto
     headwayZh: corridor.headwayZh,
     days: uniqueDays(hours, add),
   };
-}
-
-export function tramInService(route: RouteListEntry, holidays: string[], at = new Date()): boolean {
-  const corridor = tramCorridorOf(route);
-  if (!corridor) return false;
-  const toB = towardB(route, corridor);
-  const hours = toB ? corridor.hoursAb : corridor.hoursBa;
-  const duration = toB ? corridor.durationAb : corridor.durationBa;
-  const span = spanForDay(hours, tramDayKind(holidays, at));
-  const { start, end } = serviceWindow(span);
-  let now = nowMinutesHkt(at);
-  if (now < start - 12 * 60) now += 1440;
-  return now >= start && now <= end + duration;
-}
-
-export function tramDepartures(route: RouteListEntry, holidays: string[], at = new Date()): number[] {
-  const corridor = tramCorridorOf(route);
-  if (!corridor) return [];
-  const toB = towardB(route, corridor);
-  const hours = toB ? corridor.hoursAb : corridor.hoursBa;
-  const span = spanForDay(hours, tramDayKind(holidays, at));
-  const { start, end } = serviceWindow(span);
-  const step = Math.max(4, corridor.headwayMin);
-  const times: number[] = [];
-  for (let t = start; t <= end + 0.01; t += step) times.push(t);
-  return times;
 }
 
 export function dayKindLabel(lang: Lang, kind: TramDayKind, kinds: TramDayKind[]): string {

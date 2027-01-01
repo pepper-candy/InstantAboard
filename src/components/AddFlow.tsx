@@ -6,7 +6,7 @@ import { mtrLineCode, mtrLineColors, mtrLineName, onRouteColor, routeColor } fro
 import { nameOf, t, towardLabel } from "@/lib/i18n";
 import { circularSearchLegs } from "@/lib/circular";
 import { nearestStop } from "@/lib/nearest";
-import { companyMode, primaryCompany } from "@/lib/mode";
+import { primaryCompany } from "@/lib/mode";
 import { bestScore, scoreMtrLine, scoreName, scoreRouteNumber, scoreTerminal } from "@/lib/search";
 import { nearestMtrStations, type MtrLine, type MtrStation } from "@/lib/stopIndex";
 import type { Company, Pin, RouteListEntry, Terminal } from "@/lib/types";
@@ -28,13 +28,22 @@ type Hit = RouteHit | StationHit;
 export function AddFlow({
   onOpenRoute,
   requestFocus = false,
+  query,
+  onQueryChange,
 }: {
   onOpenRoute?: (pin: Pin) => void;
   requestFocus?: boolean;
+  query?: string;
+  onQueryChange?: (q: string) => void;
 }) {
-  const { db, settings, origin, devOn } = useApp();
+  const { db, settings, origin } = useApp();
   const router = useRouter();
   const [q, setQ] = useState("");
+  const value = query !== undefined ? query : q;
+  const setValue = (next: string) => {
+    if (query !== undefined) onQueryChange?.(next);
+    else setQ(next);
+  };
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -43,13 +52,11 @@ export function AddFlow({
   }, [requestFocus]);
 
   const results = useMemo(() => {
-    if (!db || q.trim().length < 1) return [];
-    const needle = q.trim();
+    if (!db || value.trim().length < 1) return [];
+    const needle = value.trim();
     const hits: Hit[] = [];
     for (const [id, route] of Object.entries(db.routeList)) {
       const company = primaryCompany(route);
-      const mode = companyMode(company);
-      if (!devOn && (mode === "tram" || mode === "ferry")) continue;
       const score = bestScore([
         scoreRouteNumber(route.route, needle),
         company === "mtr" ? scoreMtrLine(route.route, needle) : null,
@@ -79,7 +86,7 @@ export function AddFlow({
       (a, b) => mtrRank(a) - mtrRank(b) || a.score - b.score || labelOf(a).localeCompare(labelOf(b)),
     );
     return hits.slice(0, 50);
-  }, [db, q, origin, devOn]);
+  }, [db, value, origin]);
 
   const groups = useMemo(() => {
     const map = new Map<string, RouteHit[]>();
@@ -154,8 +161,9 @@ export function AddFlow({
             name="ia-route-search"
             className="search"
             type="search"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
+            data-tut="search"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
             placeholder={t(settings.lang, "Search any route", "搜尋任何路線")}
             aria-label={t(settings.lang, "Route", "路線")}
             autoComplete="off"
@@ -230,7 +238,7 @@ export function AddFlow({
             </div>
           );
         })}
-        {groups.routes.map(([key, list]) => {
+        {groups.routes.map(([key, list], groupIndex) => {
             const first = list[0];
             const color = routeColor(first.company, first.route.route);
             const ink = onRouteColor(first.company, first.route.route);
@@ -243,11 +251,12 @@ export function AddFlow({
                       <span className="mtr-line-label">{mtrLineName(settings.lang, first.route.route)}</span>
                     </span>
                   </div>
-                  {list.map((hit) => (
+                  {list.map((hit, hitIndex) => (
                     <button
                       key={`${hit.id}:${hit.dest?.en ?? ""}:${hit.dest?.zh ?? ""}`}
                       type="button"
                       className="card tap-row"
+                      data-tut={groupIndex === 0 && hitIndex === 0 ? "search-hit" : undefined}
                       onClick={() => openRoute(hit)}
                     >
                       <span className="dest">{towardLabel(settings.lang, hit.dest ?? hit.route.dest)}</span>
@@ -268,11 +277,12 @@ export function AddFlow({
                     </span>
                   )}
                 </div>
-                {list.map((hit) => (
+                {list.map((hit, hitIndex) => (
                   <button
                     key={`${hit.id}:${hit.dest?.en ?? ""}:${hit.dest?.zh ?? ""}`}
                     type="button"
                     className="card tap-row"
+                    data-tut={groupIndex === 0 && hitIndex === 0 ? "search-hit" : undefined}
                     onClick={() => openRoute(hit)}
                   >
                     <span className="dest">{towardLabel(settings.lang, hit.dest ?? hit.route.dest)}</span>

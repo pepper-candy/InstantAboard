@@ -3,6 +3,7 @@ import type { Lang, Pin, Settings, Theme } from "./types";
 const PINS_KEY = "ia.v1.pins";
 const SETTINGS_KEY = "ia.v1.settings";
 const SEED_REV_KEY = "ia.v1.seedRev";
+const TUTORIAL_KEY = "ia.v1.tutorial";
 
 /** Bump when returning users should be offered the refreshed default watchboard once. */
 export const WATCHBOARD_SEED_REV = 2;
@@ -109,4 +110,39 @@ export function applyLang(lang: Lang): void {
   if (typeof document === "undefined") return;
   document.documentElement.lang = lang;
   document.documentElement.dataset.lang = lang;
+}
+
+export type TutorialStatus = "done" | "skipped";
+
+/** Snapshot before seed/tutorial writes. First client call wins for this page load. */
+let firstVisitSnap: boolean | null = null;
+
+export function captureFirstVisit(): boolean {
+  if (typeof window === "undefined") return false;
+  if (firstVisitSnap != null) return firstVisitSnap;
+  if (!canUse()) {
+    firstVisitSnap = false;
+    return false;
+  }
+  firstVisitSnap =
+    loadPins() == null && !loadSettings().seeded && loadTutorialStatus() == null;
+  return firstVisitSnap;
+}
+
+export function loadTutorialStatus(): TutorialStatus | null {
+  if (!canUse()) return null;
+  try {
+    const raw = localStorage.getItem(TUTORIAL_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { status?: unknown };
+    if (parsed.status === "done" || parsed.status === "skipped") return parsed.status;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveTutorialStatus(status: TutorialStatus): void {
+  if (!canUse()) return;
+  localStorage.setItem(TUTORIAL_KEY, JSON.stringify({ status }));
 }

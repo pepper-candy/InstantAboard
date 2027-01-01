@@ -5,6 +5,8 @@ import { mtrLineName, onRouteColor, routeColor } from "@/lib/colors";
 import { navClipTop } from "@/lib/sheetScroll";
 import { formatDistance } from "@/lib/geo";
 import { nameOf, t, towardLabel } from "@/lib/i18n";
+import { isTutorialDummy } from "@/lib/tutorial";
+import { tramHoursAtStop } from "@/lib/tramHours";
 import type { Arrival, Lang, Pin, RouteListEntry, StopListEntry, Terminal } from "@/lib/types";
 import { EtaStrip } from "./EtaStrip";
 import { IconBin, IconGrip, IconLocate, IconTram, IconX, LrtLogo, MtrLogo } from "./Icons";
@@ -36,6 +38,8 @@ type Props = {
   atClosest?: boolean;
   /** Direction dest at this pin; circular legs may differ from `route.dest`. */
   dest?: Terminal;
+  /** Tutorial: play the long-press delete animation without a real pointer. */
+  demoHold?: boolean;
 };
 
 type Gesture = {
@@ -112,7 +116,7 @@ function mtrSingleLane(arrivals: Arrival[] | undefined): boolean {
   return dirs.size <= 1;
 }
 
-export function PinCard({ pin, route, stop, arrivals, lang, index, onDelete, onReorder, count, busy, onOpen, lineColors, distance, zone, atClosest, dest }: Props) {
+export function PinCard({ pin, route, stop, arrivals, lang, index, onDelete, onReorder, count, busy, onOpen, lineColors, distance, zone, atClosest, dest, demoHold = false }: Props) {
   const color = routeColor(pin.company, route.route);
   const ink = onRouteColor(pin.company, route.route);
   const compact = pin.company === "tram" || (pin.company === "mtr" && mtrSingleLane(arrivals));
@@ -294,6 +298,34 @@ export function PinCard({ pin, route, stop, arrivals, lang, index, onDelete, onR
 
   useEffect(() => () => clearDelTimers(), []);
 
+  useEffect(() => {
+    if (!demoHold || armedRef.current) return;
+    const box = frontRef.current?.getBoundingClientRect();
+    const x = (box?.width ?? 80) / 2;
+    const y = (box?.height ?? 40) / 2;
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      const h = holdRef.current;
+      if (!h) return;
+      const elapsed = now - h.t0;
+      if (elapsed < HOLD_DELAY_MS) {
+        h.raf = requestAnimationFrame(tick);
+        return;
+      }
+      const p = Math.min(1, (elapsed - HOLD_DELAY_MS) / (HOLD_MS - HOLD_DELAY_MS));
+      setHold({ x: h.x, y: h.y, p });
+      if (elapsed >= HOLD_MS) {
+        armDelete();
+        return;
+      }
+      h.raf = requestAnimationFrame(tick);
+    };
+    holdRef.current = { pointerId: -1, x, y, t0, raf: requestAnimationFrame(tick), ox: 0, oy: 0 };
+    return () => clearHold();
+    // armDelete is stable enough for this demo; re-run only when the tutorial asks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demoHold]);
+
   const armDelete = () => {
     clearHold();
     clearDelTimers();
@@ -456,6 +488,8 @@ export function PinCard({ pin, route, stop, arrivals, lang, index, onDelete, onR
       ref={rootRef}
       data-pin-index={index}
       data-pin-zone={zone}
+      data-tut={isTutorialDummy(pin.id) ? "dummy-pin" : "saved-pin"}
+      data-tut-pin={pin.id}
       className={`swipe${dragging ? " is-drag" : ""}${lifted ? " is-lift" : ""}${hole ? " is-slot-collapsed" : ""}${gone ? " is-gone" : ""}`}
       onContextMenu={(e) => e.preventDefault()}
     >
@@ -550,13 +584,17 @@ export function PinCard({ pin, route, stop, arrivals, lang, index, onDelete, onR
                 <span className="taxi-d">{formatDistance(distance, lang)}</span>
               ) : null}
             </button>
-            {pin.company === "tram" && distance == null ? (
-              <button type="button" className="grip" data-handle aria-label="Reorder" onPointerDown={onHandleDown} onPointerMove={onHandleMove} onPointerUp={onHandleUp} onPointerCancel={onHandleUp}>
-                <IconGrip className="icon-md" />
-              </button>
-            ) : null}
             </div>
-            {pin.company === "tram" ? null : (
+            {pin.company === "tram" ? (
+            <div className="card-eta">
+              {distance == null ? (
+                <button type="button" className="grip" data-handle aria-label="Reorder" onPointerDown={onHandleDown} onPointerMove={onHandleMove} onPointerUp={onHandleUp} onPointerCancel={onHandleUp}>
+                  <IconGrip className="icon-md" />
+                </button>
+              ) : null}
+              <TramCardHours route={route} stopSeq={pin.stopSeq} lang={lang} />
+            </div>
+            ) : (
             <div className="card-eta">
               {distance == null ? (
                 <button type="button" className="grip" data-handle aria-label="Reorder" onPointerDown={onHandleDown} onPointerMove={onHandleMove} onPointerUp={onHandleUp} onPointerCancel={onHandleUp}>
@@ -582,5 +620,17 @@ export function PinCard({ pin, route, stop, arrivals, lang, index, onDelete, onR
         </article>
       </div>
     </div>
+  );
+}
+
+function TramCardHours({ route, stopSeq, lang }: { route: RouteListEntry; stopSeq: number; lang: Lang }) {
+  const hours = tramHoursAtStop(route, stopSeq);
+  if (!hours) {
+    return <p className="tram-card-hours muted">{t(lang, "Service hours", "服務時間")}</p>;
+  }
+  return (
+    <p className="tram-card-hours">
+      {hours.first} – {hours.last}
+    </p>
   );
 }

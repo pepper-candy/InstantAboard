@@ -177,14 +177,18 @@ export function RouteSheet({
     graph: mtrGraph ?? undefined,
     flagSeq: stopSeq,
   });
-  const road = isRoadFleet(company) || company === "mtr" || company === "tram" || company === "lightRail";
+  const road = isRoadFleet(company) || company === "mtr" || company === "lightRail";
   const track = useMemo(
     () => (road ? fullTrack : pathUpTo(path, stopSeq, line)),
     [road, fullTrack, path, stopSeq, line],
   );
   const sampledAt = stored ? (updatedAt[stored.id] ?? 0) : 0;
   const vehicle = useMemo(() => {
-    if (!company || road) return null;
+    if (!company || road || company === "tram") return null;
+    if (companyMode(company) === "ferry") {
+      const gps = (arrivals ?? []).find((row) => row.gps && row.lat != null && row.lng != null);
+      if (!gps) return null;
+    }
     return estimateVehicle(track, arrivals ?? [], company);
   }, [road, track, arrivals, company, sampledAt]);
   const pinStopId = viewing?.stopId;
@@ -351,7 +355,7 @@ export function RouteSheet({
       arms: branchArms,
       selected,
       vehicle,
-      vehicles: company === "mtr" || company === "tram" || company === "lightRail" ? (fleet.vehicles ?? []) : undefined,
+      vehicles: company === "mtr" || company === "lightRail" ? (fleet.vehicles ?? []) : undefined,
       simCores: isRoadFleet(company) ? (fleet.simCores ?? []) : undefined,
       simStale: isRoadFleet(company) ? fleet.simStale : undefined,
       track,
@@ -554,14 +558,16 @@ export function RouteSheet({
       >
         <div className="route-eta-head">
           {pin.company === "tram" ? (
-            <p className="route-eta-kicker">{t(settings.lang, "Simulated", "模擬")}</p>
+            <p className="route-eta-kicker">{t(settings.lang, "Service hours", "服務時間")}</p>
           ) : arrivals?.some((row) => row.dir === "depart" || row.dir === "arrive") ? null : (
             <p className="route-eta-kicker">
               {t(settings.lang, "Est. Time of Arrival", "預計到站時間")}
               {etaLoading ? <span className="stop-mark is-loading eta-kicker-spin" aria-hidden /> : null}
             </p>
           )}
-          <p className="route-eta-note">{t(settings.lang, "Map Simulations are for Reference only", "地圖上行車模擬僅供參考")}</p>
+          {pin.company === "tram" || companyMode(pin.company) === "ferry" ? null : (
+            <p className="route-eta-note">{t(settings.lang, "Map Simulations are for Reference only", "地圖上行車模擬僅供參考")}</p>
+          )}
           {pin.company === "mtr" && !isRacecourseStopId(viewing?.stopId ?? pin.stopId) ? (
             <MtrHours line={route.route} stopId={viewing?.stopId ?? pin.stopId} lang={settings.lang} />
           ) : null}

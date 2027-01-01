@@ -10,7 +10,6 @@ import type { BusSimRegion, Company, RouteListEntry, VehicleDot } from "@/lib/ty
 import { placeMtrFleet, placeMtrFleetOnGraph } from "@/lib/mtrFleet";
 import type { MtrLineGraph } from "@/lib/mtrLineGraph";
 import { LRT_DEPART_LAG_S, LRT_DWELL_S, LRT_SIM_KMH } from "@/lib/mtrTime";
-import { placeTramFleet } from "@/lib/tramFleet";
 import { isRoadFleet } from "@/lib/vehicle";
 import { useNow } from "./useNow";
 
@@ -40,7 +39,7 @@ export type RouteFleetOpts = {
 /**
  * Road buses: a simulated error band from one coherent ETA poll.
  * MTR / Light Rail: inferred trains on the open bound only (LR slower coast).
- * Tram: published first/last + headway, no live ETA.
+ * Tram: no fleet — service hours only, no simulated cars.
  * Positions use the full track, so picking another stop does not move them.
  */
 export function useRouteFleet(
@@ -56,8 +55,8 @@ export function useRouteFleet(
   const mtr = company === "mtr" && Boolean(route) && stopIds.length > 1 && track.length > 1;
   const lightRail = company === "lightRail" && Boolean(route) && stopIds.length > 1 && track.length > 1;
   const rail = mtr || lightRail;
-  const tram = company === "tram" && Boolean(route) && stopIds.length > 1;
-  const active = road || rail || tram;
+  const active = road || rail;
+  void holidays;
   const stopKey = stopIds.join("|");
   const graphKey = opts.graph
     ? `${opts.graph.lineCode}:${opts.graph.dir}:${opts.graph.arms.map((arm) => arm.key).join(",")}`
@@ -90,10 +89,10 @@ export function useRouteFleet(
   flagSeqRef.current = flagSeq;
   graphRef.current = opts.graph;
   const now = useNow(1000);
-  const tick = rail || tram ? now : 0;
+  const tick = rail ? now : 0;
 
   useEffect(() => {
-    if (tram || !active || !company || !route) return;
+    if (!active || !company || !route) return;
     let cancel = false;
     let ticket = 0;
     board.current = [];
@@ -139,7 +138,7 @@ export function useRouteFleet(
         });
     };
     load();
-    const wait = rail || tram ? 30_000 : fleetPollMs(company);
+    const wait = rail ? 30_000 : fleetPollMs(company);
     const id = window.setInterval(load, wait);
     return () => {
       cancel = true;
@@ -147,7 +146,7 @@ export function useRouteFleet(
     };
     // stopIds is read through stopKey so a new array identity does not refetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, company, route, stopKey, graphKey, rail, tram]);
+  }, [active, company, route, stopKey, graphKey, rail]);
 
   useEffect(() => {
     if (!road || !company) return;
@@ -323,19 +322,11 @@ export function useRouteFleet(
         simStale: false,
       };
     }
-    if (tram && route) {
-      return {
-        vehicles: placeTramFleet(shape, anchors, route, holidays, tick || Date.now()),
-        simRegions: null,
-        simCores: null,
-        simStale: false,
-      };
-    }
     return {
       vehicles: null,
       simRegions: null,
       simCores: cores,
       simStale: stale,
     };
-  }, [active, mtr, lightRail, tram, company, route, holidays, track, stops, clocks, cores, stale, tick, opts.allowRacecourse, graphKey]);
+  }, [active, mtr, lightRail, company, route, track, stops, clocks, cores, stale, tick, opts.allowRacecourse, graphKey]);
 }

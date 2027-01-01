@@ -11,6 +11,8 @@ export const TUTORIAL_SEARCH = "792M";
 export const TUTORIAL_TYPE_MS = 250;
 export const TUTORIAL_TYPE_TAIL_MS = 1000;
 export const TUTORIAL_SEARCH_PAUSE_MS = 900;
+/** Dispatched on the starred pin so Done can arm `.pin-del-x` without a real hold. */
+export const TUTORIAL_ARM_DELETE_EVENT = "ia-tut-arm-delete";
 
 export const STEP = {
   lang: 1,

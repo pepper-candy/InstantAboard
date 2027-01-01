@@ -238,20 +238,22 @@ export function DataSources({ lang }: { lang: Lang }) {
   }, [open]);
 
   return (
-    <div className="sources" ref={root}>
+    <div className={`sources${open ? " is-open" : ""}`} ref={root}>
       <button
         type="button"
         className="sources-toggle"
         aria-expanded={open}
-        onClick={() => {
-          if (!open) setOpen(true);
-        }}
+        onClick={() => setOpen((v) => !v)}
       >
         <span>
-          {t(lang, "ETA data from operator open APIs and DATA.GOV.HK ", "預計抵達數據經由「DATA.GOV.HK」及各開放接口提供")}
-          {t(lang, "(", "（")}
-          <span className="sources-hint">{t(lang, "Details", "查看來源")}</span>
-          {t(lang, ")", "）")}
+          {t(lang, "ETA data from operator open APIs and DATA.GOV.HK", "預計抵達數據經由「DATA.GOV.HK」及各開放接口提供")}
+          <span className="sources-details" aria-hidden={open}>
+            <span className="sources-details-inner">
+              {t(lang, " (", "（")}
+              <span className="sources-hint">{t(lang, "Details", "查看來源")}</span>
+              {t(lang, ")", "）")}
+            </span>
+          </span>
         </span>
       </button>
       <div className={`mtr-hours-fold${open ? " is-open" : ""}`}>

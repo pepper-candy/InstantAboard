@@ -5,7 +5,7 @@ import { mtrLineName, onRouteColor, routeColor } from "@/lib/colors";
 import { navClipTop } from "@/lib/sheetScroll";
 import { formatDistance } from "@/lib/geo";
 import { nameOf, t, towardLabel } from "@/lib/i18n";
-import { isTutorialDummy } from "@/lib/tutorial";
+import { isTutorialDummy, TUTORIAL_ARM_DELETE_EVENT } from "@/lib/tutorial";
 import { tramHoursAtStop } from "@/lib/tramHours";
 import type { Arrival, Lang, Pin, RouteListEntry, StopListEntry, Terminal } from "@/lib/types";
 import { EtaStrip } from "./EtaStrip";
@@ -144,6 +144,7 @@ export function PinCard({ pin, route, stop, arrivals, lang, index, onDelete, onR
   } | null>(null);
   const armedRef = useRef(false);
   const leavingRef = useRef(false);
+  const goneRef = useRef(false);
   const suppressOpenRef = useRef(false);
   armedRef.current = armed;
   leavingRef.current = leaving;
@@ -326,6 +327,23 @@ export function PinCard({ pin, route, stop, arrivals, lang, index, onDelete, onR
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [demoHold]);
 
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const armNow = () => {
+      if (goneRef.current) return;
+      clearHold();
+      clearDelTimers();
+      suppressOpenRef.current = true;
+      leavingRef.current = false;
+      setLeaving(false);
+      setArmed(true);
+      setDelReady(true);
+    };
+    root.addEventListener(TUTORIAL_ARM_DELETE_EVENT, armNow);
+    return () => root.removeEventListener(TUTORIAL_ARM_DELETE_EVENT, armNow);
+  }, []);
+
   const armDelete = () => {
     clearHold();
     clearDelTimers();
@@ -359,6 +377,8 @@ export function PinCard({ pin, route, stop, arrivals, lang, index, onDelete, onR
   };
 
   const removeSelf = () => {
+    if (goneRef.current) return;
+    goneRef.current = true;
     const root = rootRef.current;
     if (!root || prefersReducedMotion()) {
       onDelete();
@@ -381,7 +401,7 @@ export function PinCard({ pin, route, stop, arrivals, lang, index, onDelete, onR
     if (!armed) return;
     const onDown = (ev: PointerEvent | MouseEvent) => {
       const node = ev.target instanceof Element ? ev.target : null;
-      if (node?.closest(".pin-del-x, .pin-del-cancel")) return;
+      if (node?.closest(".tut, .pin-del-x, .pin-del-cancel")) return;
       if (node && rootRef.current?.contains(node)) return;
       cancelArmed();
     };
@@ -537,9 +557,22 @@ export function PinCard({ pin, route, stop, arrivals, lang, index, onDelete, onR
                 type="button"
                 className="pin-del-x"
                 aria-label={t(lang, "Delete", "刪除")}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  e.currentTarget.classList.add("is-press");
+                }}
+                onPointerUp={(e) => {
+                  e.stopPropagation();
+                  e.currentTarget.classList.remove("is-press");
+                  if (leavingRef.current) return;
+                  removeSelf();
+                }}
+                onPointerCancel={(e) => {
+                  e.currentTarget.classList.remove("is-press");
+                }}
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (leaving) return;
+                  if (leavingRef.current) return;
                   removeSelf();
                 }}
               >

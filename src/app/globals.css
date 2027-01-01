@@ -1973,7 +1973,8 @@ button.add-station-name {
 @media (prefers-reduced-motion: reduce) {
   .mtr-drop,
   .mtr-station-lines,
-  .mtr-hours-fold {
+  .mtr-hours-fold,
+  .sources-details {
     transition: none;
   }
 }
@@ -2366,6 +2367,26 @@ html[data-theme="dark"] .sim-estimate {
   cursor: pointer;
   min-height: 0;
   min-width: 0;
+}
+
+.sources-details {
+  display: inline-grid;
+  grid-template-columns: 1fr;
+  vertical-align: baseline;
+  opacity: 1;
+  transition: grid-template-columns 0.28s ease, opacity 0.2s ease;
+}
+
+.sources.is-open .sources-details {
+  grid-template-columns: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sources-details-inner {
+  overflow: hidden;
+  min-width: 0;
+  white-space: nowrap;
 }
 
 .sources-hint {
@@ -2856,12 +2877,19 @@ html[data-theme="light"] .eta-branch {
   gap: 5px;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 280ms ease;
+  transform-origin: center;
+  transition: opacity 280ms ease, background 80ms ease, transform 80ms ease;
 }
 
 .pin-del.is-ready .pin-del-x {
   opacity: 1;
   pointer-events: auto;
+}
+
+.pin-del-x:active,
+.pin-del-x.is-press {
+  background: rgba(0, 0, 0, 0.28);
+  transform: scale(0.94);
 }
 
 @keyframes search-board-out {

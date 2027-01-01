@@ -8,6 +8,7 @@ import { saveTutorialStatus, shouldShowTutorial } from "@/lib/storage";
 import {
   pickTutorialSearchPin,
   STEP,
+  TUTORIAL_ARM_DELETE_EVENT,
   TUTORIAL_SEARCH_PAUSE_MS,
   TUTORIAL_STEPS,
   TUTORIAL_TYPE_MS,
@@ -30,6 +31,64 @@ function click(selector: string): boolean {
   const el = document.querySelector(selector);
   if (!(el instanceof HTMLElement)) return false;
   el.click();
+  return true;
+}
+
+const TUT_DEL_PRESS_MS = 140;
+const TUT_DEL_SETTLE_MS = 280;
+
+function pressDeleteButton(el: HTMLElement, type: "pointerdown" | "pointerup") {
+  const box = el.getBoundingClientRect();
+  const x = box.left + Math.max(1, box.width) / 2;
+  const y = box.top + Math.max(1, box.height) / 2;
+  el.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      pointerId: 1,
+      pointerType: "mouse",
+      isPrimary: true,
+      button: 0,
+      buttons: type === "pointerdown" ? 1 : 0,
+      clientX: x,
+      clientY: y,
+    }),
+  );
+}
+
+async function confirmTutorialDelete(
+  id: string,
+  gen: { n: number },
+  mine: number,
+): Promise<boolean> {
+  const cardSel = `[data-tut-pin="${CSS.escape(id)}"]`;
+  const card = document.querySelector(cardSel);
+  if (card instanceof HTMLElement) {
+    card.dispatchEvent(new Event(TUTORIAL_ARM_DELETE_EVENT));
+  }
+  let btn: HTMLElement | null = null;
+  const deadline = Date.now() + 700;
+  while (Date.now() < deadline) {
+    const node = document.querySelector(`${cardSel} .pin-del.is-ready .pin-del-x`);
+    if (node instanceof HTMLElement) {
+      btn = node;
+      break;
+    }
+    await sleep(40, gen, mine);
+  }
+  if (!btn) {
+    const node = document.querySelector(`${cardSel} .pin-del-x`);
+    btn = node instanceof HTMLElement ? node : null;
+  }
+  if (!btn) return false;
+  btn.classList.add("is-press");
+  pressDeleteButton(btn, "pointerdown");
+  await sleep(TUT_DEL_PRESS_MS, gen, mine);
+  pressDeleteButton(btn, "pointerup");
+  btn.classList.remove("is-press");
+  btn.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
+  await sleep(TUT_DEL_SETTLE_MS, gen, mine);
   return true;
 }
 
@@ -335,12 +394,15 @@ export function TutorialHost({
       try {
         const id = starredId;
         if (id && !startIds.current.has(id)) {
-          if (!click(`[data-tut-pin="${CSS.escape(id)}"] .pin-del-x`)) removePin(id);
-          await sleep(400, gen.current, mine);
+          await confirmTutorialDelete(id, gen.current, mine);
         }
       } catch {
         /* aborted */
       } finally {
+        const id = starredId;
+        if (id && !startIds.current.has(id) && pinsRef.current.some((pin) => pin.id === id)) {
+          removePin(id);
+        }
         finish();
       }
       return;

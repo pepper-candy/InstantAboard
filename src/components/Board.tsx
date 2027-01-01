@@ -2027,6 +2027,7 @@ export function Board() {
         db={db}
         pins={pins}
         origin={origin}
+        gps={devPin ? null : pos}
         dummyPin={tutDummy}
         setDummyPin={setTutDummy}
         setSearchQuery={setTutQuery}

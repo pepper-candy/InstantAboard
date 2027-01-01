@@ -112,7 +112,7 @@ export function applyLang(lang: Lang): void {
   document.documentElement.dataset.lang = lang;
 }
 
-export type TutorialStatus = "done" | "skipped";
+export type TutorialStatus = "done" | "skipped" | "pending";
 
 /** Snapshot before seed/tutorial writes. First client call wins for this page load. */
 let firstVisitSnap: boolean | null = null;
@@ -126,6 +126,7 @@ export function captureFirstVisit(): boolean {
   }
   firstVisitSnap =
     loadPins() == null && !loadSettings().seeded && loadTutorialStatus() == null;
+  if (firstVisitSnap) saveTutorialStatus("pending");
   return firstVisitSnap;
 }
 
@@ -135,7 +136,7 @@ export function loadTutorialStatus(): TutorialStatus | null {
     const raw = localStorage.getItem(TUTORIAL_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { status?: unknown };
-    if (parsed.status === "done" || parsed.status === "skipped") return parsed.status;
+    if (parsed.status === "done" || parsed.status === "skipped" || parsed.status === "pending") return parsed.status;
     return null;
   } catch {
     return null;
@@ -145,4 +146,12 @@ export function loadTutorialStatus(): TutorialStatus | null {
 export function saveTutorialStatus(status: TutorialStatus): void {
   if (!canUse()) return;
   localStorage.setItem(TUTORIAL_KEY, JSON.stringify({ status }));
+}
+
+/** Show until the user presses Done. Skip / pending / mid-run reload all resume from step 1. */
+export function shouldShowTutorial(): boolean {
+  const status = loadTutorialStatus();
+  if (status === "done") return false;
+  if (status === "pending" || status === "skipped") return true;
+  return captureFirstVisit();
 }

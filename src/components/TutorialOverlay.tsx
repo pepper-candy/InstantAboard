@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { tutorialCopy, TUTORIAL_STEPS } from "@/lib/tutorial";
+import { STEP, TUTORIAL_STEPS, tutorialCopy } from "@/lib/tutorial";
 import type { Lang } from "@/lib/types";
 
 type Hole = { x: number; y: number; w: number; h: number };
@@ -23,18 +23,22 @@ export function TutorialOverlay({
   lang,
   step,
   selector,
+  searchQuery,
   onNext,
-  onSkip,
+  onPrev,
 }: {
   lang: Lang;
   step: number;
   selector: string | null;
+  searchQuery: string;
   onNext: () => void;
-  onSkip: () => void;
+  onPrev: () => void;
 }) {
-  const copy = tutorialCopy(lang, step);
+  const copy = tutorialCopy(lang, step, searchQuery);
   const [hole, setHole] = useState<Hole | null>(null);
   const [mounted, setMounted] = useState(false);
+  const langStep = step === STEP.lang;
+  const passThrough = langStep;
 
   useEffect(() => {
     setMounted(true);
@@ -78,13 +82,20 @@ export function TutorialOverlay({
     };
   }, []);
 
+  const hitTarget = () => {
+    if (!selector) return;
+    const el = firstVisible(selector);
+    el?.click();
+  };
+
   const node = (
     <div className="tut" role="dialog" aria-modal="true" aria-labelledby="tut-title">
       <div className="tut-veil" aria-hidden>
         {hole ? (
           <span
-            className="tut-hole"
+            className={`tut-hole${passThrough ? " is-hit" : ""}`}
             style={{ left: hole.x, top: hole.y, width: hole.w, height: hole.h }}
+            onClick={passThrough ? hitTarget : undefined}
           />
         ) : null}
       </div>
@@ -96,15 +107,35 @@ export function TutorialOverlay({
           <p className="tut-progress">
             {step}/{TUTORIAL_STEPS}
           </p>
-          <h2 id="tut-title">{copy.title}</h2>
-          <p>{copy.body}</p>
+          {langStep ? (
+            <>
+              <h2 id="tut-title" className="tut-bi">
+                <span>Choose your language</span>
+                <span>選擇語言</span>
+              </h2>
+              <p className="tut-bi">
+                <span>Tap EN or 繁 at the bottom to switch.</span>
+                <span>輕觸下方的 EN 或 繁 來切換。</span>
+              </p>
+            </>
+          ) : (
+            <>
+              <h2 id="tut-title">{copy.title}</h2>
+              <p>{copy.body}</p>
+            </>
+          )}
         </div>
         <div className="tut-actions">
-          <button type="button" className="tut-skip" onClick={onSkip}>
-            {copy.skip}
+          <button
+            type="button"
+            className="tut-prev"
+            onClick={onPrev}
+            disabled={step <= 1}
+          >
+            {langStep ? "Previous · 上一步" : copy.prev}
           </button>
           <button type="button" className="tut-next" onClick={onNext}>
-            {copy.next}
+            {langStep ? "Next · 下一步" : copy.next}
           </button>
         </div>
       </div>

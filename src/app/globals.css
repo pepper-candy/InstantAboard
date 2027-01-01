@@ -3211,6 +3211,19 @@ html[data-lang="en"] .launch-status .launch-zh {
   line-height: 1.35;
 }
 
+.tut-bi span {
+  display: block;
+}
+
+.tut-bi span + span {
+  margin-top: 2px;
+}
+
+.tut-hole.is-hit {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
 .tut-actions {
   grid-column: 1 / -1;
   display: flex;
@@ -3220,7 +3233,7 @@ html[data-lang="en"] .launch-status .launch-zh {
   flex-wrap: wrap;
 }
 
-.tut-skip,
+.tut-prev,
 .tut-next {
   border: 0;
   border-radius: 999px;
@@ -3231,9 +3244,14 @@ html[data-lang="en"] .launch-status .launch-zh {
   flex: none;
 }
 
-.tut-skip {
+.tut-prev {
   background: transparent;
   color: var(--muted);
+}
+
+.tut-prev:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 .tut-next {

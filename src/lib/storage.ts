@@ -3,6 +3,8 @@ import type { Lang, Pin, Settings, Theme } from "./types";
 const PINS_KEY = "ia.v1.pins";
 const SETTINGS_KEY = "ia.v1.settings";
 const SEED_REV_KEY = "ia.v1.seedRev";
+const TUTORIAL_KEY = "ia.v1.tutorial";
+const INCIDENT_READ_KEY = "ia.v1.incidentRead";
 
 /** Bump when returning users should be offered the refreshed default watchboard once. */
 export const WATCHBOARD_SEED_REV = 2;
@@ -109,4 +111,64 @@ export function applyLang(lang: Lang): void {
   if (typeof document === "undefined") return;
   document.documentElement.lang = lang;
   document.documentElement.dataset.lang = lang;
+}
+
+export type TutorialStatus = "done" | "skipped" | "pending";
+
+/** Snapshot before seed/tutorial writes. First client call wins for this page load. */
+let firstVisitSnap: boolean | null = null;
+
+export function captureFirstVisit(): boolean {
+  if (typeof window === "undefined") return false;
+  if (firstVisitSnap != null) return firstVisitSnap;
+  if (!canUse()) {
+    firstVisitSnap = false;
+    return false;
+  }
+  firstVisitSnap =
+    loadPins() == null && !loadSettings().seeded && loadTutorialStatus() == null;
+  if (firstVisitSnap) saveTutorialStatus("pending");
+  return firstVisitSnap;
+}
+
+export function loadTutorialStatus(): TutorialStatus | null {
+  if (!canUse()) return null;
+  try {
+    const raw = localStorage.getItem(TUTORIAL_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { status?: unknown };
+    if (parsed.status === "done" || parsed.status === "skipped" || parsed.status === "pending") return parsed.status;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveTutorialStatus(status: TutorialStatus): void {
+  if (!canUse()) return;
+  localStorage.setItem(TUTORIAL_KEY, JSON.stringify({ status }));
+}
+
+/** Show until the user presses Done — including existing users with saved pins. */
+export function shouldShowTutorial(): boolean {
+  return loadTutorialStatus() !== "done";
+}
+
+export function loadIncidentReadIds(): string[] {
+  if (!canUse()) return [];
+  try {
+    const raw = localStorage.getItem(INCIDENT_READ_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as { ids?: unknown };
+    if (!Array.isArray(parsed.ids)) return [];
+    return parsed.ids.filter((id): id is string => typeof id === "string" && id.length > 0);
+  } catch {
+    return [];
+  }
+}
+
+export function saveIncidentReadIds(ids: string[]): void {
+  if (!canUse()) return;
+  const unique = [...new Set(ids.filter(Boolean))];
+  localStorage.setItem(INCIDENT_READ_KEY, JSON.stringify({ ids: unique }));
 }

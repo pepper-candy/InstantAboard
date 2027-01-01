@@ -65,6 +65,13 @@ export function usePins(db: EtaDb | null, seeded: boolean, markSeeded: () => voi
     setPins((prev) => prev.filter((p) => p.id !== id));
   }, []);
 
+  const clearAllPins = useCallback(() => {
+    savePins([]);
+    saveSeedRev(WATCHBOARD_SEED_REV);
+    setPins([]);
+    markSeeded();
+  }, [markSeeded]);
+
   const restorePin = useCallback((pin: Pin, index: number) => {
     setPins((prev) => {
       const copy = prev.filter((p) => p.id !== pin.id);
@@ -101,7 +108,19 @@ export function usePins(db: EtaDb | null, seeded: boolean, markSeeded: () => voi
     setHoldSave(false);
   }, [db, markSeeded]);
 
-  return { pins, ready, addPin, removePin, restorePin, movePin, updatePinStop, updatePin, applyWatchboardSeeds, watchboardUpdatePending: holdSave };
+  return {
+    pins,
+    ready,
+    addPin,
+    removePin,
+    clearAllPins,
+    restorePin,
+    movePin,
+    updatePinStop,
+    updatePin,
+    applyWatchboardSeeds,
+    watchboardUpdatePending: holdSave,
+  };
 }
 
 function uniqueById(pins: Pin[]): Pin[] {

@@ -1134,6 +1134,7 @@ export function HomeMap({
         <button
           type="button"
           className={`recenter${route?.follow ? " is-on" : ""}${locateBusy ? " is-busy" : ""}`}
+          data-tut="locate"
           onPointerDown={(e) => {
             // Same press tick as finger/mouse down — before click/mouseup or React setState.
             if (e.button !== 0) return;

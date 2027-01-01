@@ -1,0 +1,184 @@
+import { isSameWatchPin, nearestStop } from "./nearest";
+import { t } from "./i18n";
+import { companyMode } from "./mode";
+import { nearbyPlaces } from "./stopIndex";
+import type { Company, EtaDb, Lang, Pin } from "./types";
+import type { LatLng } from "./geo";
+
+export const TUTORIAL_DUMMY_ID = "ia.tut.dummy";
+export const TUTORIAL_STEPS = 10;
+export const TUTORIAL_SEARCH = "792M";
+export const TUTORIAL_TYPE_MS = 250;
+export const TUTORIAL_TYPE_TAIL_MS = 1000;
+export const TUTORIAL_SEARCH_PAUSE_MS = 900;
+/** Dispatched on the starred pin so Done can arm `.pin-del-x` without a real hold. */
+export const TUTORIAL_ARM_DELETE_EVENT = "ia-tut-arm-delete";
+
+export const STEP = {
+  lang: 1,
+  open: 2,
+  board: 3,
+  add: 4,
+  search: 5,
+  pick: 6,
+  locate: 7,
+  star: 8,
+  home: 9,
+  remove: 10,
+} as const;
+
+export type TutorialCopy = {
+  title: string;
+  body: string;
+  next: string;
+  prev: string;
+};
+
+const COPY: Array<{ title: [string, string]; body: [string, string] }> = [
+  {
+    title: ["Choose your language", "選擇語言"],
+    body: ["", ""],
+  },
+  {
+    title: ["Open a saved card", "打開收藏"],
+    body: [
+      "Tap a starred card to see the route and its stops. If the board is empty, tap Next.",
+      "輕觸收藏卡片，查看路線與沿途車站。若時間板是空的，按「下一步」。",
+    ],
+  },
+  {
+    title: ["Return to the board", "返回時間板"],
+    body: [
+      "Tap the board button at the bottom left to close this route.",
+      "輕觸左下角的時間板按鈕，關閉這條路線。",
+    ],
+  },
+  {
+    title: ["Open search", "打開搜尋"],
+    body: ["The plus button at the bottom is where search opens.", "底部的加號就是搜尋入口。"],
+  },
+  {
+    title: ["Search a route", "搜尋路線"],
+    body: ["Type a route number — here we look up {q}.", "輸入路線編號。這裏會搜尋 {q}。"],
+  },
+  {
+    title: ["Pick a result", "選擇結果"],
+    body: ["Tap a search result to open that route.", "輕觸搜尋結果，開啟該路線。"],
+  },
+  {
+    title: ["Locate the closest stop", "定位最近車站"],
+    body: ["Locate jumps the map and selects the stop nearest to you.", "輕觸定位，地圖會跳到最接近你的車站。"],
+  },
+  {
+    title: ["Star the route", "收藏路線"],
+    body: ["The star on the route page saves it to your board.", "路線頁上的星星會把它加到時間板。"],
+  },
+  {
+    title: ["Back on the board", "回到時間板"],
+    body: ["The new starred card now sits on the front page.", "新收藏已出現在首頁時間板上。"],
+  },
+  {
+    title: ["Hold to delete", "長按刪除"],
+    body: [
+      "Press and hold this new card, then DELETE. Only the route just starred is removed.",
+      "長按這張新卡片，再按「刪除」。只會刪除剛才收藏的路線。",
+    ],
+  },
+];
+
+export function tutorialCopy(lang: Lang, step: number, searchQuery = TUTORIAL_SEARCH): TutorialCopy {
+  const row = COPY[Math.max(0, Math.min(COPY.length, step) - 1)] ?? COPY[0];
+  const q = searchQuery.trim() || TUTORIAL_SEARCH;
+  return {
+    title: t(lang, row.title[0], row.title[1]),
+    body: t(lang, row.body[0], row.body[1]).replaceAll("{q}", q),
+    next: t(lang, step >= TUTORIAL_STEPS ? "Done" : "Next", step >= TUTORIAL_STEPS ? "完成" : "下一步"),
+    prev: t(lang, "Previous", "上一步"),
+  };
+}
+
+function preferCtb792M(route: { route: string; co: Company[] }): boolean {
+  return route.route.toUpperCase() === TUTORIAL_SEARCH && route.co.includes("ctb");
+}
+
+function pinFromRoute(
+  db: EtaDb,
+  routeId: string,
+  route: (typeof db.routeList)[string],
+  company: Company,
+  at: LatLng,
+): Pin | null {
+  const near = nearestStop(db, route, company, at);
+  if (!near) return null;
+  return {
+    id: crypto.randomUUID(),
+    routeId,
+    company,
+    stopId: near.stopId,
+    stopSeq: near.stopSeq,
+    auto: true,
+  };
+}
+
+function backup792M(db: EtaDb, pins: Pin[], at: LatLng): Pin | null {
+  const ranked = Object.entries(db.routeList)
+    .filter(([, route]) => preferCtb792M(route) || route.route.toUpperCase() === TUTORIAL_SEARCH)
+    .sort((a, b) => Number(preferCtb792M(b[1])) - Number(preferCtb792M(a[1])));
+  for (const [routeId, route] of ranked) {
+    const company = route.co.includes("ctb") ? "ctb" : route.co[0];
+    if (!company) continue;
+    const pin = pinFromRoute(db, routeId, route, company, at);
+    if (!pin) continue;
+    if (pins.some((p) => isSameWatchPin(db, p, pin))) continue;
+    return pin;
+  }
+  return null;
+}
+
+/**
+ * First unsaved bus/minibus at the nearest stop, so the starred card sits
+ * near the top of a full board. Never returns a pin already on the board.
+ */
+export function pickNearestStationBusPin(db: EtaDb, pins: Pin[], at: LatLng): Pin | null {
+  for (const place of nearbyPlaces(db, at, "all", [], [], [])) {
+    if (place.mode !== "bus" && place.mode !== "minibus") continue;
+    for (const leg of place.routes) {
+      const mode = companyMode(leg.company);
+      if (mode !== "bus" && mode !== "minibus") continue;
+      const route = db.routeList[leg.routeId];
+      if (!route) continue;
+      const pin = pinFromRoute(db, leg.routeId, route, leg.company, at);
+      if (!pin) continue;
+      if (pins.some((p) => isSameWatchPin(db, p, pin))) continue;
+      return pin;
+    }
+  }
+  return null;
+}
+
+function anyUnsavedBusPin(db: EtaDb, pins: Pin[], at: LatLng): Pin | null {
+  for (const [routeId, route] of Object.entries(db.routeList)) {
+    const company = route.co.find((co) => co === "kmb" || co === "ctb" || co === "gmb");
+    if (!company) continue;
+    const pin = pinFromRoute(db, routeId, route, company, at);
+    if (!pin) continue;
+    if (pins.some((p) => isSameWatchPin(db, p, pin))) continue;
+    return pin;
+  }
+  return null;
+}
+
+/** Unsaved nearby bus/minibus first so step 10 can delete only the tutorial pin. */
+export function pickTutorialSearchPin(db: EtaDb, pins: Pin[], gps: LatLng | null, origin: LatLng): Pin | null {
+  const at = gps ?? origin;
+  return pickNearestStationBusPin(db, pins, at) ?? backup792M(db, pins, at) ?? anyUnsavedBusPin(db, pins, at);
+}
+
+export function tutorialSearchQuery(db: EtaDb | null, pin: Pin | null): string {
+  if (!pin || !db) return TUTORIAL_SEARCH;
+  return db.routeList[pin.routeId]?.route.trim() || TUTORIAL_SEARCH;
+}
+
+export function isTutorialDummy(id: string): boolean {
+  return id === TUTORIAL_DUMMY_ID || id.startsWith("ia.tut.");
+}

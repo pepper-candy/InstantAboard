@@ -35,24 +35,57 @@ const ITEMS: { en: ReactNode; zh: ReactNode }[] = [
   {
     en: (
       <>
-        <strong>Sun Ferry schedules</strong>: Sun Ferry Services Company Limited
+        <strong>Sun Ferry live ETA</strong>: Sun Ferry Services Company Limited
       </>
     ),
     zh: (
       <>
-        <strong>新渡輪班次</strong>：新世界第一渡輪服務有限公司
+        <strong>新渡輪實時班次</strong>：新世界第一渡輪服務有限公司
       </>
     ),
   },
   {
     en: (
       <>
-        <strong>Tram</strong>: Transport Department open route/stop data
+        <strong>HKKF live ETA</strong>: Hong Kong and Kowloon Ferry (
+        <Ext href="https://www.hkkfeta.com/opendata/eta/1/outbound">hkkfeta.com</Ext> /{" "}
+        <Ext href="https://data.gov.hk/en-data/dataset/hkkf-hkkfdata-hkkf-eta-data">DATA.GOV.HK</Ext>
+        ). Fortune Ferry and kaito use published timetables.
       </>
     ),
     zh: (
       <>
-        <strong>電車</strong>：運輸署公開路線／站點數據
+        <strong>港九小輪實時班次</strong>：港九小輪（
+        <Ext href="https://www.hkkfeta.com/opendata/eta/1/outbound">hkkfeta.com</Ext>／
+        <Ext href="https://data.gov.hk/en-data/dataset/hkkf-hkkfdata-hkkf-eta-data">DATA.GOV.HK</Ext>
+        ）。富裕小輪與街渡使用時間表。
+      </>
+    ),
+  },
+  {
+    en: (
+      <>
+        <strong>Special traffic news</strong>: Transport Department{" "}
+        <Ext href="https://www.td.gov.hk/en/special_news/trafficnews.xml">trafficnews.xml</Ext>
+      </>
+    ),
+    zh: (
+      <>
+        <strong>特別交通消息</strong>：運輸署{" "}
+        <Ext href="https://www.td.gov.hk/en/special_news/trafficnews.xml">trafficnews.xml</Ext>
+      </>
+    ),
+  },
+  {
+    en: (
+      <>
+        <strong>Tram</strong>: Transport Department open route/stop data. No live tram ETA
+        (permission pending). Detail shows stop service hours, not simulated cars.
+      </>
+    ),
+    zh: (
+      <>
+        <strong>電車</strong>：運輸署公開路線／站點數據。暫無實時到站（申請許可中）。詳情頁顯示車站服務時間，不模擬電車。
       </>
     ),
   },
@@ -205,20 +238,22 @@ export function DataSources({ lang }: { lang: Lang }) {
   }, [open]);
 
   return (
-    <div className="sources" ref={root}>
+    <div className={`sources${open ? " is-open" : ""}`} ref={root}>
       <button
         type="button"
         className="sources-toggle"
         aria-expanded={open}
-        onClick={() => {
-          if (!open) setOpen(true);
-        }}
+        onClick={() => setOpen((v) => !v)}
       >
         <span>
-          {t(lang, "ETA data from operator open APIs and DATA.GOV.HK ", "預計抵達數據經由「DATA.GOV.HK」及各開放接口提供")}
-          {t(lang, "(", "（")}
-          <span className="sources-hint">{t(lang, "Details", "查看來源")}</span>
-          {t(lang, ")", "）")}
+          {t(lang, "ETA data from operator open APIs and DATA.GOV.HK", "預計抵達數據經由「DATA.GOV.HK」及各開放接口提供")}
+          <span className="sources-details" aria-hidden={open}>
+            <span className="sources-details-inner">
+              {t(lang, " (", "（")}
+              <span className="sources-hint">{t(lang, "Details", "查看來源")}</span>
+              {t(lang, ")", "）")}
+            </span>
+          </span>
         </span>
       </button>
       <div className={`mtr-hours-fold${open ? " is-open" : ""}`}>

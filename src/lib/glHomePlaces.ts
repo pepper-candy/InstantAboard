@@ -1,6 +1,7 @@
 import type { Map as LeafletMap } from "leaflet";
 import type { GeoJSONSource, Map as MaplibreMap } from "maplibre-gl";
 import { getIaMaplibreMap } from "@/lib/basemap";
+import { loadFerryIcon, makeFerryDiscBitmap } from "@/lib/ferryMark";
 import { lrtMarkerHtml, mtrMarkerHtml, taxiMarkerHtml, tramMarkerHtml } from "@/lib/logos";
 import { USER_PIN_RIPPLE } from "@/lib/glUserPin";
 import type { NearbyPlace } from "@/lib/types";
@@ -107,19 +108,6 @@ async function rasterizeSvg(svg: string, cssW: number, cssH: number): Promise<Im
   return ctx.getImageData(0, 0, w, h);
 }
 
-function pierSvg(selected: boolean): string {
-  // Matches .ferry-mark / pier logo-hit: white disc + blue boat.
-  const ring = selected
-    ? `<circle cx="50" cy="50" r="46" fill="none" stroke="#111111" stroke-width="6"/>`
-    : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
-    <circle cx="50" cy="50" r="48" fill="#ffffff"/>
-    ${ring}
-    <path fill="#1E6BB8" d="M28 55 L72 55 L66 68 L34 68 Z"/>
-    <rect x="38" y="36" width="24" height="20" rx="2" fill="#1E6BB8"/>
-  </svg>`;
-}
-
 function logoImageId(place: NearbyPlace, selected: boolean): string {
   const sel = selected ? "on" : "off";
   if (place.kind === "station" || place.kind === "lrt") {
@@ -131,7 +119,7 @@ function logoImageId(place: NearbyPlace, selected: boolean): string {
   }
   if (place.kind === "tram") return `${IMG_PREFIX}tram-${sel}`;
   if (place.kind === "taxi") return `${IMG_PREFIX}taxi-${sel}`;
-  if (place.kind === "pier") return `${IMG_PREFIX}pier-${sel}`;
+  if (place.kind === "pier") return `${IMG_PREFIX}pier-junk-${sel}`;
   return `${IMG_PREFIX}stop`;
 }
 
@@ -160,7 +148,6 @@ function logoSvg(place: NearbyPlace, selected: boolean): string {
   }
   if (place.kind === "tram") return tramMarkerHtml(selected);
   if (place.kind === "taxi") return taxiMarkerHtml(selected);
-  if (place.kind === "pier") return pierSvg(selected);
   return "";
 }
 
@@ -197,6 +184,15 @@ function ensureLogoImage(
   const id = logoImageId(place, selected);
   if (gl.hasImage(id)) return true;
   const { w, h } = logoCssSize(place, selected);
+  if (place.kind === "pier") {
+    scheduleImage(
+      gl,
+      id,
+      async () => makeFerryDiscBitmap(await loadFerryIcon(), w, selected),
+      onReady,
+    );
+    return false;
+  }
   const svg = logoSvg(place, selected);
   if (!svg) return true;
   scheduleImage(gl, id, () => rasterizeSvg(svg, w, h), onReady);

@@ -12,27 +12,31 @@ import { usePins } from "@/hooks/usePins";
 import { useSettings } from "@/hooks/useSettings";
 import { HkBasemapProvider } from "@/hooks/useHkBasemap";
 import { GpsToast } from "./GpsToast";
+import { IncidentToast } from "./IncidentToast";
 import { LaunchOverlay } from "./LaunchOverlay";
 import { OfflineToast } from "./OfflineToast";
 import { WatchboardUpdate } from "./WatchboardUpdate";
+import { captureFirstVisit } from "@/lib/storage";
 import { ensureSearchLayer, getTopLayer, hasLayer } from "@/lib/backLayer";
 import { DEV_OFF, loadDev, saveDev, type DevPinMode, type DevState } from "@/lib/devMode";
 import { HANG_HAU, type LatLng } from "@/lib/geo";
 import { clampToServiceBounds } from "@/lib/mapBounds";
 import { resolvePin } from "@/lib/nearest";
-import type { Arrival, EtaDb, Pin, Settings } from "@/lib/types";
+import type { Arrival, EtaDb, Lang, Pin, Settings } from "@/lib/types";
 
 type AppCtx = {
   db: EtaDb | null;
   dbError: string | null;
   settings: Settings;
   toggleLang: () => void;
+  setLang: (lang: Lang) => void;
   toggleTheme: () => void;
   setFilter: ReturnType<typeof useSettings>["setFilter"];
   pins: Pin[];
   pinsReady: boolean;
   addPin: (pin: Pin) => void;
   removePin: (id: string) => void;
+  clearAllPins: () => void;
   restorePin: (pin: Pin, index: number) => void;
   movePin: (from: number, to: number) => void;
   updatePinStop: (id: string, stopId: string, stopSeq: number, auto?: boolean) => void;
@@ -66,6 +70,8 @@ type AppCtx = {
   homeSeq: number;
   openWatchboardSearch: () => void;
   searchSeq: number;
+  splashDone: boolean;
+  watchboardUpdatePending: boolean;
 };
 
 const Ctx = createContext<AppCtx | null>(null);
@@ -124,7 +130,9 @@ function useDevSession() {
 }
 
 export function Providers({ children }: { children: ReactNode }) {
-  const { settings, hydrated, toggleLang, toggleTheme, setFilter, markSeeded } = useSettings();
+  captureFirstVisit();
+  const { settings, hydrated, toggleLang, setLang, toggleTheme, setFilter, markSeeded } = useSettings();
+  const [splashDone, setSplashDone] = useState(false);
   const { db, error } = useDb();
   const { dev, armed, armDev, confirmDev, cancelDev, exitDev, setDevPinMode, setDevShowAll, setDevSpot } = useDevSession();
   const pinMode = dev.pinMode;
@@ -166,7 +174,7 @@ export function Providers({ children }: { children: ReactNode }) {
     if (pinSpot) return Promise.resolve(pinSpot);
     return requestPos(opts);
   }, [pinSpot, requestPos]);
-  const { pins, ready, addPin, removePin, restorePin, movePin, updatePinStop, updatePin, applyWatchboardSeeds, watchboardUpdatePending } = usePins(
+  const { pins, ready, addPin, removePin, clearAllPins, restorePin, movePin, updatePinStop, updatePin, applyWatchboardSeeds, watchboardUpdatePending } = usePins(
     db,
     settings.seeded,
     markSeeded,
@@ -181,12 +189,14 @@ export function Providers({ children }: { children: ReactNode }) {
       dbError: error,
       settings,
       toggleLang,
+      setLang,
       toggleTheme,
       setFilter,
       pins: resolved,
       pinsReady: ready,
       addPin,
       removePin,
+      clearAllPins,
       restorePin,
       movePin,
       updatePinStop,
@@ -219,18 +229,22 @@ export function Providers({ children }: { children: ReactNode }) {
       homeSeq,
       openWatchboardSearch,
       searchSeq,
+      splashDone,
+      watchboardUpdatePending,
     }),
     [
       db,
       error,
       settings,
       toggleLang,
+      setLang,
       toggleTheme,
       setFilter,
       resolved,
       ready,
       addPin,
       removePin,
+      clearAllPins,
       restorePin,
       movePin,
       updatePinStop,
@@ -261,6 +275,8 @@ export function Providers({ children }: { children: ReactNode }) {
       homeSeq,
       openWatchboardSearch,
       searchSeq,
+      splashDone,
+      watchboardUpdatePending,
     ],
   );
 
@@ -276,9 +292,13 @@ export function Providers({ children }: { children: ReactNode }) {
           hydrated={hydrated}
           pos={pinSpot ?? pos}
           gpsDenied={gpsDenied}
+          onFinished={() => setSplashDone(true)}
         />
-        <OfflineToast lang={settings.lang} />
-        <GpsToast lang={settings.lang} denied={gpsDenied} />
+        <div className="toast-stack">
+          <OfflineToast lang={settings.lang} />
+          <GpsToast lang={settings.lang} denied={gpsDenied} />
+          <IncidentToast lang={settings.lang} />
+        </div>
         <WatchboardUpdate
           db={db}
           pins={resolved}

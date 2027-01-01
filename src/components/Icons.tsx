@@ -102,6 +102,17 @@ export function IconOffline(p: IconProps) {
   );
 }
 
+export function IconAlert(p: IconProps) {
+  return svg(
+    p,
+    <>
+      <path d="M12 4 3.8 19h16.4L12 4z" />
+      <path d="M12 10v5" />
+      <circle cx="12" cy="17" r="0.8" fill="currentColor" stroke="none" />
+    </>,
+  );
+}
+
 /** GPS-off mark: circle, locate crosshair, and a TR→BL slash. */
 export function IconGpsOff(p: IconProps) {
   return (

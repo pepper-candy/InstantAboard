@@ -170,6 +170,7 @@ export function FilterChips({
             <button
               type="button"
               className={`chip chip-star${pinOn ? " is-star-on" : " is-star-off"}`}
+              data-tut="star"
               aria-label={pinOn ? "Unpin" : "Pin"}
               aria-pressed={pinOn}
               {...holdProps(pinOn ? "Unpin" : "Pin", onPin)}
@@ -207,7 +208,7 @@ export function FilterChips({
               aria-label={label}
               className={`chip ${on ? "is-on" : ""}`}
               {...holdProps(label, () => {
-                if (on && (id === "mtr" || id === "taxi")) {
+                if (on && (id === "mtr" || id === "taxi" || id === "tram" || id === "ferry")) {
                   onReselect?.(id);
                   return;
                 }

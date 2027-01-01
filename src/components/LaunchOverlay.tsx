@@ -24,6 +24,7 @@ type Props = {
   hydrated: boolean;
   pos: LatLng | null;
   gpsDenied: boolean;
+  onFinished?: () => void;
 };
 
 export function LaunchOverlay(props: Props) {
@@ -32,6 +33,14 @@ export function LaunchOverlay(props: Props) {
   const gpsAt = useRef<number | null>(null);
   const [hiding, setHiding] = useState(false);
   const [gone, setGone] = useState(launchConsumed);
+  const finished = useRef(false);
+  const onFinishedRef = useRef(props.onFinished);
+  onFinishedRef.current = props.onFinished;
+  const notifyDone = () => {
+    if (finished.current) return;
+    finished.current = true;
+    onFinishedRef.current?.();
+  };
 
   useEffect(() => {
     if (gone || launchConsumed) return;
@@ -55,9 +64,16 @@ export function LaunchOverlay(props: Props) {
 
   useEffect(() => {
     if (!hiding) return;
-    const id = window.setTimeout(() => setGone(true), FADE_MS);
+    const id = window.setTimeout(() => {
+      setGone(true);
+      notifyDone();
+    }, FADE_MS);
     return () => window.clearTimeout(id);
   }, [hiding]);
+
+  useEffect(() => {
+    if (gone) notifyDone();
+  }, [gone]);
 
   if (gone) return null;
   return <LaunchSplash hiding={hiding} />;

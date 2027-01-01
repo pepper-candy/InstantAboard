@@ -5,6 +5,7 @@
  */
 import { mtrLineCode } from "./colors";
 import { kaitoServiceOf, type KaitoDay, type KaitoScheduleRow } from "./extras";
+import { hkkfSpecOf, loadHkkfEta } from "./hkkf";
 import { noteNetworkFailure, noteNetworkOk } from "./online";
 import type { Arrival, Company, EtaDb, Pin, RouteListEntry, Terminal } from "./types";
 import { hktParts, hktYmd, minutesOfDay, minutesUntilHktClockOpen, minutesUntilIso, parseHhmm } from "./time";
@@ -36,6 +37,7 @@ export async function fetchArrivals(db: EtaDb, pin: Pin, lang: "en" | "zh"): Pro
       case "sunferry":
         return await fetchSunFerry(route, pin, db);
       case "hkkf":
+        return await fetchHkkf(route, db);
       case "fortuneferry":
         return scheduledArrivals(db, route);
       case "kaito":
@@ -44,7 +46,8 @@ export async function fetchArrivals(db: EtaDb, pin: Pin, lang: "en" | "zh"): Pro
         return scheduledArrivals(db, route);
     }
   } catch (error) {
-    if (company === "sunferry" || company === "hkkf" || company === "fortuneferry") {
+    if (company === "hkkf") return hkkfScheduledPair(db, route);
+    if (company === "sunferry" || company === "fortuneferry") {
       return scheduledArrivals(db, route);
     }
     throw error;
@@ -373,6 +376,32 @@ function sunLabeled(
     lat: boat?.lat,
     lng: boat?.lng,
   };
+}
+
+function hkkfScheduledPair(db: EtaDb, route: RouteListEntry): Arrival[] {
+  const next = scheduledArrivals(db, route)[0];
+  if (!next) return [];
+  return [sunLabeled("depart", next.minutes, next.remark, true, null)];
+}
+
+async function fetchHkkf(route: RouteListEntry, db: EtaDb): Promise<Arrival[]> {
+  const spec = hkkfSpecOf(route);
+  if (!spec) return hkkfScheduledPair(db, route);
+  const rows = await loadHkkfEta(spec.routeId, spec.direction);
+  const upcoming = rows
+    .map((row) => {
+      const etaIso = row.ETA ?? row.eta ?? "";
+      const dep = minutesUntilHktClockOpen(row.session_time ?? "");
+      const arr = minutesUntilIso(etaIso) ?? minutesUntilHktClockOpen(etaIso);
+      return { dep, arr };
+    })
+    .filter((row) => row.dep != null || row.arr != null);
+  const next = upcoming[0];
+  if (!next) return hkkfScheduledPair(db, route);
+  return [
+    sunLabeled("depart", next.dep, emptyRemark(), false, null),
+    sunLabeled("arrive", next.arr, emptyRemark(), false, null),
+  ];
 }
 
 async function fetchSunFerry(route: RouteListEntry, pin: Pin, db: EtaDb): Promise<Arrival[]> {

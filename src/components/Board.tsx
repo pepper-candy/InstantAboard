@@ -21,7 +21,8 @@ import { companyMode } from "@/lib/mode";
 import { nameOf, t, towardLabel } from "@/lib/i18n";
 import { loadTaxiStands, taxiStandLabel } from "@/lib/taxi";
 import { kaitoPiersOf, loadFerryPiers, loadKaitoPack, loadTramPack, tramStopsOf, type FerryPier } from "@/lib/extras";
-import { isStarredStopClosest } from "@/lib/nearest";
+import { isTutorialDummy } from "@/lib/tutorial";
+import { isStarredStopClosest, resolvePin } from "@/lib/nearest";
 import {
   everyPlace,
   lrtLineColorsAtStop,
@@ -29,6 +30,7 @@ import {
   nearbyLrtStops,
   nearbyMtrStations,
   nearbyPlaces,
+  nearbyTramStops,
   STOP_RADIUS,
 } from "@/lib/stopIndex";
 import type { Arrival, BoardFilter, EtaDb, NearbyPlace, Pin, TaxiStand } from "@/lib/types";
@@ -37,6 +39,7 @@ import { EtaStrip } from "./EtaStrip";
 import { FerryBoard } from "./FerryBoard";
 import { FilterChips } from "./FilterChips";
 import { LrtLogo, MtrLogo } from "./Icons";
+import { BoardFootActions } from "./ClearStarred";
 import { DataSources } from "./DataSources";
 import { PinCard } from "./PinCard";
 import { RouteSheet } from "./RouteDetail";
@@ -46,6 +49,7 @@ import { MtrBoard, MtrPeekStation } from "./MtrBoard";
 import { StopBoard } from "./StopBoard";
 import { TaxiBoard } from "./TaxiBoard";
 import { TramBoard } from "./TramBoard";
+import { TutorialHost } from "./TutorialHost";
 import { fetchArrivals } from "@/lib/eta";
 import { ETA_POLL_MS } from "@/hooks/useEtas";
 import { extraSheetPxToShowCard, focusedBoardCard, scrollSheetCardTop, sheetCardSeam } from "@/lib/sheetScroll";
@@ -110,6 +114,7 @@ export function Board() {
     settings,
     setFilter,
     removePin,
+    clearAllPins,
     movePin,
     pos,
     gpsDenied,
@@ -118,6 +123,12 @@ export function Board() {
     setAdding,
     homeSeq,
     searchSeq,
+    splashDone,
+    watchboardUpdatePending,
+    addPin,
+    openWatchboardSearch,
+    goHome,
+    setLang,
     devOn,
     devPin,
     devPinMode,
@@ -145,6 +156,10 @@ export function Board() {
   const [routeMap, setRouteMap] = useState<RouteOverlay | null>(null);
   const [routeFocus, setRouteFocus] = useState(0);
   const [locateToken, setLocateToken] = useState(0);
+  const [tutQuery, setTutQuery] = useState("");
+  const [tutDummy, setTutDummy] = useState<Pin | null>(null);
+  const [tutHoldId, setTutHoldId] = useState<string | null>(null);
+  const [tutReplay, setTutReplay] = useState(0);
   const homeRef = useRef<HTMLDivElement>(null);
   const sheetBoxRef = useRef<HTMLElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -732,7 +747,7 @@ export function Board() {
     };
 
     // MTR: freeze adjustable height while the station card expands (0.28s), then ease mid.
-    if (settings.filter === "mtr") {
+    if (settings.filter === "mtr" || settings.filter === "tram") {
       const reduce =
         typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const wait = reduce ? 0 : MTR_LINES_EXPAND_MS;
@@ -761,7 +776,7 @@ export function Board() {
     const travel = sheetTravelMs(sheetVal.current, mid, lo, hi);
     const reduce =
       typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const expandWait = settings.filter === "mtr" && !reduce ? MTR_LINES_EXPAND_MS : 0;
+    const expandWait = (settings.filter === "mtr" || settings.filter === "tram") && !reduce ? MTR_LINES_EXPAND_MS : 0;
     const delay = expandWait + Math.min(travel, 320);
     const timer = window.setTimeout(() => {
       if (mtrSqueeze) return;
@@ -916,6 +931,12 @@ export function Board() {
   }, []);
 
   const filter = settings.filter;
+  const displayPins = useMemo(() => {
+    if (!tutDummy) return pins;
+    if (pins.some((pin) => pin.id === tutDummy.id)) return pins;
+    const extra = db ? resolvePin(db, tutDummy, origin) : tutDummy;
+    return [extra, ...pins];
+  }, [pins, tutDummy, db, origin]);
 
   // Android back / gesture: leave a mode tab for All before exiting the app.
   useEffect(() => {
@@ -928,36 +949,40 @@ export function Board() {
   }, [filter, setFilter]);
 
   const visible = useMemo(() => {
-    const allowed = pins.filter((pin) => {
+    const dummy = displayPins.filter((pin) => {
+      if (!isTutorialDummy(pin.id)) return false;
+      return filter === "all" || companyMode(pin.company) === filter;
+    });
+    const allowed = displayPins.filter((pin) => {
+      if (isTutorialDummy(pin.id)) return false;
       const mode = companyMode(pin.company);
-      if (!devOn && (mode === "tram" || mode === "ferry")) return false;
       return filter === "all" || mode === filter;
     });
-    if (filter !== "all") return allowed;
-    if (!db) return allowed;
-    return [...allowed].sort((a, b) => {
+    if (filter !== "all") return dummy.length ? [...dummy, ...allowed] : allowed;
+    if (!db) return dummy.length ? [...dummy, ...allowed] : allowed;
+    const sorted = [...allowed].sort((a, b) => {
       const da = pinStopDistance(db, a, origin);
       const dbDist = pinStopDistance(db, b, origin);
       if (da === dbDist) return 0;
       return da < dbDist ? -1 : 1;
     });
-  }, [pins, filter, db, origin, devOn]);
+    return dummy.length ? [...dummy, ...sorted] : sorted;
+  }, [displayPins, filter, db, origin]);
 
   const { inServicePins, outServicePins } = useMemo(() => {
     const inServicePins: Pin[] = [];
     const outServicePins: Pin[] = [];
     for (const pin of visible) {
-      if (pinInService(db, pin, origin, etas[pin.id])) inServicePins.push(pin);
+      if (isTutorialDummy(pin.id) || pinInService(db, pin, origin, etas[pin.id])) inServicePins.push(pin);
       else outServicePins.push(pin);
     }
     return { inServicePins, outServicePins };
   }, [visible, db, origin, etas]);
 
-  const nearbyAll = useMemo(() => {
-    const raw = nearbyPlaces(db, origin, "all", taxis, tramStops, piers);
-    if (devOn) return raw;
-    return raw.filter((place) => place.mode !== "tram" && place.mode !== "ferry");
-  }, [db, origin, taxis, tramStops, piers, devOn]);
+  const nearbyAll = useMemo(
+    () => nearbyPlaces(db, origin, "all", taxis, tramStops, piers),
+    [db, origin, taxis, tramStops, piers],
+  );
   const places = useMemo(
     () => (filter === "all" ? nearbyAll : nearbyAll.filter((place) => place.mode === filter)),
     [nearbyAll, filter],
@@ -983,10 +1008,6 @@ export function Board() {
     const pinModes = new Set(pins.map((pin) => companyMode(pin.company)));
     const ids: BoardFilter[] = ["all"];
     for (const id of ["bus", "minibus", "mtr", "ferry", "tram", "taxi"] as const) {
-      if (id === "ferry" || id === "tram") {
-        if (devOn && modes.has(id)) ids.push(id);
-        continue;
-      }
       if (id === "taxi") {
         if (modes.has(id)) ids.push(id);
         continue;
@@ -1045,6 +1066,29 @@ export function Board() {
     snapBoardMid("taxi");
   };
 
+  /** Tram follows the MTR family: nearest stop card + one-card mid. */
+  const selectClosestTram = () => {
+    setSelected([]);
+    const closest = nearbyTramStops(db, origin)[0];
+    if (closest) {
+      const id = `tram:${closest.stopId}`;
+      setTaxiFocusId(id);
+      setTaxiFocus({ lat: closest.lat, lng: closest.lng, token: Date.now() });
+    } else {
+      setTaxiFocus(null);
+      setTaxiFocusId(null);
+    }
+    snapBoardMid("tram");
+  };
+
+  /** Ferry follows the bus family: nearby list at full height, no one-card hug. */
+  const selectClosestFerry = () => {
+    setSelected([]);
+    setTaxiFocus(null);
+    setTaxiFocusId(null);
+    snapBoardMid("ferry");
+  };
+
   useEffect(() => {
     const keep = keepTaxiFocus.current;
     if (keep) keepTaxiFocus.current = false;
@@ -1074,8 +1118,14 @@ export function Board() {
       snapBoardMid(filter);
       return;
     }
-    if (filter === "ferry" || filter === "tram") {
+    if (filter === "tram") {
+      if (keep && taxiFocusId?.startsWith("tram:")) return;
+      if (!keep) selectClosestTram();
+      return;
+    }
+    if (filter === "ferry") {
       if (keep) return;
+      selectClosestFerry();
       return;
     }
     if (keep) return;
@@ -1090,17 +1140,20 @@ export function Board() {
     [devOn, devShowAll, db, taxis, tramStops, piers],
   );
   const ferryPlaces = useMemo(() => places.filter((place) => place.mode === "ferry"), [places]);
+  const tramBoardIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const stop of nearbyTramStops(db, origin)) ids.add(`tram:${stop.stopId}`);
+    return ids;
+  }, [db, origin]);
   const mapPlaces = useMemo(() => {
-    const keep = (place: (typeof places)[number]) =>
-      devOn || (place.mode !== "tram" && place.mode !== "ferry");
-    if (!allPlaces) return (filter === "ferry" ? ferryPlaces : places).filter(keep);
-    if (filter === "all") return allPlaces.filter(keep);
+    if (!allPlaces) return filter === "ferry" ? ferryPlaces : places;
+    if (filter === "all") return allPlaces;
     // MTR tab: heavy-rail stations + Light Rail stops (same mode bucket).
     if (filter === "mtr") {
       return allPlaces.filter((place) => place.kind === "station" || place.kind === "lrt");
     }
-    return allPlaces.filter((place) => place.mode === filter).filter(keep);
-  }, [allPlaces, filter, ferryPlaces, places, devOn]);
+    return allPlaces.filter((place) => place.mode === filter);
+  }, [allPlaces, filter, ferryPlaces, places]);
 
   useEffect(() => {
     if (selected.length === 0 || !db) {
@@ -1475,12 +1528,24 @@ export function Board() {
         stop={stop}
         arrivals={etas[pin.id]}
         lang={settings.lang}
-        index={pins.findIndex((p) => p.id === pin.id)}
-        count={pins.length}
+        index={isTutorialDummy(pin.id) ? 0 : pins.findIndex((p) => p.id === pin.id)}
+        count={isTutorialDummy(pin.id) ? 1 : pins.length}
         busy={busy[pin.id]}
-        onDelete={() => removePin(pin.id)}
-        onReorder={movePin}
-        onOpen={() => openSaved(pin.id)}
+        onDelete={() => {
+          if (isTutorialDummy(pin.id)) {
+            setTutDummy(null);
+            setTutHoldId(null);
+            return;
+          }
+          if (tutHoldId === pin.id) setTutHoldId(null);
+          removePin(pin.id);
+        }}
+        onReorder={isTutorialDummy(pin.id) ? () => {} : movePin}
+        onOpen={() => {
+          if (isTutorialDummy(pin.id)) return;
+          openSaved(pin.id);
+        }}
+        demoHold={tutHoldId === pin.id}
         lineColors={
           pin.company === "mtr"
             ? mtrLineColorsAtStop(db, pin.stopId)
@@ -1580,7 +1645,23 @@ export function Board() {
             setTaxiFocus({ lat: place.lat, lng: place.lng, token: Date.now() });
             return;
           }
-          if ((filter === "ferry" && place.mode === "ferry") || (filter === "tram" && place.mode === "tram")) {
+          if (place.kind === "tram" || place.mode === "tram") {
+            if (tramBoardIds.has(place.id)) {
+              if (getTopLayer() === "peek") closeTopLayer();
+              setSelected([]);
+              keepTaxiFocus.current = true;
+              if (filter !== "tram") setFilter("tram");
+              setTaxiFocusId(place.id);
+              setTaxiFocus({ lat: place.lat, lng: place.lng, token: Date.now() });
+              return;
+            }
+            openPeekLayer();
+            setSelected([place]);
+            setTaxiFocusId(place.id);
+            setTaxiFocus({ lat: place.lat, lng: place.lng, token: Date.now() });
+            return;
+          }
+          if (filter === "ferry" && place.mode === "ferry") {
             setSelected([]);
             setTaxiFocusId(place.id);
             setTaxiFocus({ lat: place.lat, lng: place.lng, token: Date.now() });
@@ -1626,6 +1707,23 @@ export function Board() {
             setSelected(group.filter((place) => place.kind === "station" || place.mode === "mtr"));
             setTaxiFocusId(station.id);
             setTaxiFocus({ lat: station.lat, lng: station.lng, token: Date.now() });
+            return;
+          }
+          const tramStop = group.find((place) => place.kind === "tram" || place.mode === "tram");
+          if (tramStop) {
+            if (tramBoardIds.has(tramStop.id)) {
+              if (getTopLayer() === "peek") closeTopLayer();
+              setSelected([]);
+              keepTaxiFocus.current = true;
+              if (filter !== "tram") setFilter("tram");
+              setTaxiFocusId(tramStop.id);
+              setTaxiFocus({ lat: tramStop.lat, lng: tramStop.lng, token: Date.now() });
+              return;
+            }
+            openPeekLayer();
+            setSelected(group.filter((place) => place.kind === "tram" || place.mode === "tram"));
+            setTaxiFocusId(tramStop.id);
+            setTaxiFocus({ lat: tramStop.lat, lng: tramStop.lng, token: Date.now() });
             return;
           }
           const pier =
@@ -1721,6 +1819,8 @@ export function Board() {
             >
             <AddFlow
               requestFocus={searchFocus}
+              query={tutQuery}
+              onQueryChange={setTutQuery}
               onOpenRoute={(pin) => {
                 openDraft(pin);
               }}
@@ -1768,6 +1868,8 @@ export function Board() {
               onReselect={(id) => {
                 if (id === "mtr") expandFirstMtrCard();
                 if (id === "taxi") selectClosestTaxi();
+                if (id === "tram") selectClosestTram();
+                if (id === "ferry") selectClosestFerry();
               }}
             />
             <div
@@ -1903,7 +2005,7 @@ export function Board() {
                 ) : dbError ? (
                   <p className="muted">{t(settings.lang, "Routes unavailable", "未能載入路線")}</p>
                 ) : visible.length === 0 ? (
-                  <p className="muted">{t(settings.lang, "Pin a route", "加入路線")}</p>
+                  <p className="muted">{t(settings.lang, "Press + to search for a route", "按 + 搜尋路線")}</p>
                 ) : (
                   <>
                     {inServicePins.map((pin) => renderWatchPin(pin, "in"))}
@@ -1915,7 +2017,17 @@ export function Board() {
                     {outServicePins.map((pin) => renderWatchPin(pin, "out"))}
                   </>
                 )}
-                {pinsReady && filter === "all" ? <DataSources lang={settings.lang} /> : null}
+                {pinsReady && filter === "all" ? (
+                  <>
+                    <BoardFootActions
+                      lang={settings.lang}
+                      showClear={pins.some((pin) => !isTutorialDummy(pin.id))}
+                      onClear={clearAllPins}
+                      onReplay={() => setTutReplay((n) => n + 1)}
+                    />
+                    <DataSources lang={settings.lang} />
+                  </>
+                ) : null}
               </div>
             )}
               </>
@@ -1924,6 +2036,43 @@ export function Board() {
           ) : null}
         </div>
       </section>
+      <TutorialHost
+        lang={settings.lang}
+        splashDone={splashDone}
+        pinsReady={pinsReady}
+        db={db}
+        pins={pins}
+        origin={origin}
+        gps={devPin ? null : pos}
+        setSearchQuery={setTutQuery}
+        setHoldPin={setTutHoldId}
+        openSaved={openSaved}
+        openDraft={openDraft}
+        closeToHome={goHome}
+        closeSearch={() => setAdding(false)}
+        openSearch={openWatchboardSearch}
+        locate={() => setLocateToken((n) => n + 1)}
+        addPin={addPin}
+        removePin={removePin}
+        setFilter={(next) => setFilter(next)}
+        setLang={setLang}
+        watchboardPending={watchboardUpdatePending}
+        replayToken={tutReplay}
+        raiseBoard={() => {
+          const apply = () => {
+            if (sheetDrag.current) return;
+            const { lo, hi } = sheetRange(false, "all");
+            const target = clampSheet(Math.max(SHEET_DEFAULT, 0.64), lo, hi);
+            goSheet(target, { lo, hi });
+            pinMidRef.current = target;
+          };
+          apply();
+          requestAnimationFrame(() => {
+            apply();
+            requestAnimationFrame(apply);
+          });
+        }}
+      />
     </div>
   );
 }
@@ -1940,7 +2089,7 @@ function isWatchboard(filter: BoardFilter): boolean {
 }
 
 function isOneCardFilter(filter: BoardFilter): boolean {
-  return filter === "taxi" || filter === "mtr";
+  return filter === "taxi" || filter === "mtr" || filter === "tram";
 }
 
 function pinStopDistance(db: EtaDb, pin: Pin, origin: LatLng | null | undefined): number {
@@ -1956,7 +2105,8 @@ function pinHasLiveEta(arrivals: Arrival[] | undefined): boolean {
 }
 
 function pinInService(db: EtaDb | null, pin: Pin, origin: LatLng | null | undefined, arrivals: Arrival[] | undefined): boolean {
-  if (!pinHasLiveEta(arrivals)) return false;
+  // Tram has no live ETA; keep the card in-zone by stop distance like other modes.
+  if (pin.company !== "tram" && !pinHasLiveEta(arrivals)) return false;
   if (!origin || !db) return true;
   const distance = pinStopDistance(db, pin, origin);
   if (!Number.isFinite(distance)) return true;

@@ -89,7 +89,7 @@ export function IncidentToast({ lang, visible = true }: { lang: Lang; visible?: 
     const tools = btn.closest(".map-tools");
     const map = tools?.parentElement;
     const ro = new ResizeObserver(update);
-    const watch = (el: Element | null) => {
+    const watch = (el: Element | null | undefined) => {
       if (el instanceof HTMLElement) ro.observe(el);
     };
     watch(map);

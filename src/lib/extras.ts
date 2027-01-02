@@ -129,6 +129,7 @@ export type KaitoGeoRoute = {
   orig: Terminal;
   dest: Terminal;
   stopIds: string[];
+  routeSeq?: number;
 };
 
 export type KaitoService = {
@@ -142,11 +143,33 @@ export type KaitoService = {
 
 export type KaitoPack = { services: KaitoService[] };
 
+function kaitoSeqKey(ids: string[]): string {
+  return ids.join("\0");
+}
+
+function kaitoStopName(svc: KaitoService, stopId: string | undefined): Terminal | undefined {
+  if (!stopId) return undefined;
+  return svc.stops.find((stop) => stop.id === stopId)?.name;
+}
+
+function kaitoNamedEnd(svc: KaitoService, stopId: string | undefined): Terminal {
+  return kaitoStopName(svc, stopId) ?? { en: stopId ?? "", zh: stopId ?? "" };
+}
+
+function kaitoBoundOf(geo: KaitoGeoRoute, reverseBound: "O" | "I" | undefined): "O" | "I" {
+  if (reverseBound) return reverseBound === "O" ? "I" : "O";
+  if (geo.routeSeq === 2) return "I";
+  if (/\+2$/.test(geo.id)) return "I";
+  return "O";
+}
+
 function indexKaito(pack: KaitoPack) {
   kaitoByRouteId.clear();
   for (const svc of pack.services) {
-    const id = svc.geoRoutes[0]?.id;
-    if (id) kaitoByRouteId.set(id, svc);
+    for (const geo of svc.geoRoutes) {
+      if ((geo.stopIds?.length ?? 0) < 2) continue;
+      kaitoByRouteId.set(geo.id, svc);
+    }
   }
 }
 
@@ -166,9 +189,11 @@ export function kaitoDestAt(routeId: string, stopId: string): Terminal | undefin
   const svc = kaitoByRouteId.get(routeId);
   if (!svc) return undefined;
   const geo =
+    svc.geoRoutes.find((row) => row.id === routeId) ??
     svc.geoRoutes.find((row) => row.stopIds[0] === stopId) ??
     svc.geoRoutes.find((row) => row.stopIds.includes(stopId) && row.stopIds[row.stopIds.length - 1] !== stopId);
-  return geo?.dest ?? svc.title;
+  const last = geo?.stopIds[geo.stopIds.length - 1];
+  return kaitoStopName(svc, last);
 }
 
 export function kaitoPiersOf(pack: KaitoPack): FerryPier[] {
@@ -195,29 +220,41 @@ export function mergeKaito(db: EtaDb, pack: KaitoPack): EtaDb {
   const routeList = { ...db.routeList };
   const stopList = { ...db.stopList };
   for (const svc of pack.services) {
-    const geo = svc.geoRoutes[0];
-    if (!geo || routeList[geo.id]) continue;
     for (const stop of svc.stops) {
       if (!stopList[stop.id]) {
         stopList[stop.id] = { name: stop.name, location: { lat: stop.lat, lng: stop.lng } };
       }
     }
-    routeList[geo.id] = {
-      route: svc.code,
-      co: ["kaito"],
-      orig: geo.orig,
-      dest: svc.title,
-      fares: null,
-      faresHoliday: null,
-      freq: null,
-      jt: null,
-      seq: 0,
-      serviceType: "1",
-      stops: { kaito: svc.stops.map((stop) => stop.id) },
-      bound: { kaito: "O" },
-      gtfsId: geo.id,
-      nlbId: "",
-    };
+    const seenSeq = new Set<string>();
+    const registered: Array<{ key: string; bound: "O" | "I" }> = [];
+    for (const geo of svc.geoRoutes) {
+      if (!geo?.id || (geo.stopIds?.length ?? 0) < 2) continue;
+      const key = kaitoSeqKey(geo.stopIds);
+      if (seenSeq.has(key)) continue;
+      seenSeq.add(key);
+      if (routeList[geo.id]) continue;
+      const reverse = registered.find((row) => row.key === kaitoSeqKey([...geo.stopIds].reverse()));
+      const bound = kaitoBoundOf(geo, reverse?.bound);
+      const firstId = geo.stopIds[0];
+      const lastId = geo.stopIds[geo.stopIds.length - 1];
+      routeList[geo.id] = {
+        route: svc.code,
+        co: ["kaito"],
+        orig: kaitoNamedEnd(svc, firstId),
+        dest: kaitoNamedEnd(svc, lastId),
+        fares: null,
+        faresHoliday: null,
+        freq: null,
+        jt: null,
+        seq: 0,
+        serviceType: "1",
+        stops: { kaito: [...geo.stopIds] },
+        bound: { kaito: bound },
+        gtfsId: geo.id,
+        nlbId: "",
+      };
+      registered.push({ key, bound });
+    }
   }
   return { ...db, routeList, stopList };
 }

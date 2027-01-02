@@ -26,11 +26,21 @@ function destKey(route: RouteListEntry): string {
   return mtrDestKey(route.dest);
 }
 
+/** True when two kaito geos run opposite ways (ends swapped, typically an exact reverse). */
+function kaitoOppositeStops(a: string[] | undefined, b: string[] | undefined): boolean {
+  if (!a || !b || a.length < 2 || b.length < 2) return false;
+  return a[0] === b[b.length - 1] && a[a.length - 1] === b[0];
+}
+
 function oppositeDirection(route: RouteListEntry, other: RouteListEntry, company: Company): boolean {
   if (company === "mtr") {
     const here = mtrBoundDir(route.bound.mtr);
     const there = mtrBoundDir(other.bound.mtr);
     return Boolean(here && there && here !== there);
+  }
+  if (company === "kaito") {
+    if (inbound(other.bound[company]) === inbound(route.bound[company])) return false;
+    return kaitoOppositeStops(route.stops.kaito, other.stops.kaito);
   }
   if (inbound(other.bound[company]) !== inbound(route.bound[company])) return true;
   const a = destKey(route);

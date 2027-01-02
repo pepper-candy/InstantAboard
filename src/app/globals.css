@@ -1838,6 +1838,10 @@ html[data-theme="light"] .mtr-branch-chip.is-on {
   gap: 6px 10px;
 }
 
+button.card.tap-row.add-station-row {
+  cursor: pointer;
+}
+
 .add-station-name {
   display: flex;
   align-items: center;

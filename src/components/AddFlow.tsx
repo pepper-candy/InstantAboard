@@ -187,54 +187,79 @@ export function AddFlow({
           const logo = (
             <MtrLogo className="mode-logo" lines={mtrLineColors(lines.map((line) => line.route))} />
           );
+          const lineChips = (asButton: boolean) =>
+            lines.length > 0 ? (
+              <div
+                className="add-mtr-lines"
+                role="group"
+                aria-label={t(settings.lang, "Lines at this station", "此站路線")}
+              >
+                {lines.map((line) => {
+                  const lineName = mtrLineName(settings.lang, line.route);
+                  const inner = (
+                    <>
+                      <span
+                        className="mtr-dot"
+                        style={{ background: routeColor("mtr", line.route) }}
+                        aria-hidden="true"
+                      />
+                      <span className="add-mtr-line-label">{lineName}</span>
+                    </>
+                  );
+                  if (!asButton) {
+                    return (
+                      <span key={mtrLineCode(line.route)} className="add-mtr-line">
+                        {inner}
+                      </span>
+                    );
+                  }
+                  return (
+                    <button
+                      key={mtrLineCode(line.route)}
+                      type="button"
+                      className="add-mtr-line"
+                      onClick={() => openStation(hit.station, line)}
+                      aria-label={t(
+                        settings.lang,
+                        `${lineName} at ${stationName}`,
+                        `${stationName}${lineName}`,
+                      )}
+                    >
+                      {inner}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null;
+          const nameInner = (
+            <>
+              {logo}
+              <span className="dest">{stationName}</span>
+            </>
+          );
+          if (onlyLine) {
+            const lineName = mtrLineName(settings.lang, onlyLine.route);
+            return (
+              <button
+                key={hit.station.stopId}
+                type="button"
+                className="card tap-row add-station-row"
+                onClick={() => openStation(hit.station, onlyLine)}
+                aria-label={t(
+                  settings.lang,
+                  `${lineName} at ${stationName}`,
+                  `${stationName}${lineName}`,
+                )}
+              >
+                <span className="add-station-name">{nameInner}</span>
+                {lineChips(false)}
+              </button>
+            );
+          }
           return (
             <div key={hit.station.stopId} className="card tap-row add-station-row">
-              {onlyLine ? (
-                <button
-                  type="button"
-                  className="add-station-name"
-                  onClick={() => openStation(hit.station, onlyLine)}
-                >
-                  {logo}
-                  <span className="dest">{stationName}</span>
-                </button>
-              ) : (
-                <div className="add-station-name">
-                  {logo}
-                  <span className="dest">{stationName}</span>
-                </div>
-              )}
-              {lines.length > 0 ? (
-                <div
-                  className="add-mtr-lines"
-                  role="group"
-                  aria-label={t(settings.lang, "Lines at this station", "此站路線")}
-                >
-                  {lines.map((line) => {
-                    const lineName = mtrLineName(settings.lang, line.route);
-                    return (
-                      <button
-                        key={mtrLineCode(line.route)}
-                        type="button"
-                        className="add-mtr-line"
-                        onClick={() => openStation(hit.station, line)}
-                        aria-label={t(
-                          settings.lang,
-                          `${lineName} at ${stationName}`,
-                          `${stationName}${lineName}`,
-                        )}
-                      >
-                        <span
-                          className="mtr-dot"
-                          style={{ background: routeColor("mtr", line.route) }}
-                          aria-hidden="true"
-                        />
-                        <span className="add-mtr-line-label">{lineName}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : null}
+              <div className="add-station-name">{nameInner}</div>
+              {lineChips(true)}
             </div>
           );
         })}

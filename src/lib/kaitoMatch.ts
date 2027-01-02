@@ -21,8 +21,12 @@ export const KAITO_STOP_ALIASES: Record<string, string[]> = {
   "101351": ["西灣河", "Sai Wan Ho"],
   // TP 19. TD boarding is 沙田77區梯台; title, fare, and 開出 say 大水坑.
   "80000011": ["大水坑", "Tai Shui Hang"],
-  // SKW 6 / SKW 7 public pier. Timetable 東龍島 / 東龍洲 spelling. Not 東龍洲北碼頭.
+  // SKW 6 / SKW 7 public pier. Timetable 東龍島 / 東龍洲 spelling.
   "101352": ["東龍島", "Tung Lung Island"],
+  // SKW 6 north pier. Same 東龍島 開出 column as the public pier; user asked
+  // for those island departure times here too. A shared-alias tie attaches
+  // to both landings and still loses to a higher-scoring name.
+  "101327": ["東龍島", "Tung Lung Island"],
 };
 
 const WEEKDAY_ONLY =
@@ -111,6 +115,37 @@ export function scoreRowAgainstStop(row: KaitoSailRow, stop: KaitoMatchStop): nu
   return best;
 }
 
+function foldedAliasesOf(stopId: string): string[] {
+  return (KAITO_STOP_ALIASES[stopId] ?? [])
+    .map((raw) => foldPlace(raw).toLowerCase())
+    .filter((token) => longEnough(token));
+}
+
+function sharedAliasTokens(aId: string, bId: string): string[] {
+  const other = new Set(foldedAliasesOf(bId));
+  return foldedAliasesOf(aId).filter((token) => other.has(token));
+}
+
+function placeHitsAlias(place: string, alias: string): boolean {
+  const folded = foldPlace(place).toLowerCase();
+  if (!folded || !longEnough(folded) || WEEKDAY_ONLY.test(folded) || WEEKDAY_ONLY.test(folded.toLowerCase())) {
+    return false;
+  }
+  return folded === alias || folded.includes(alias) || alias.includes(folded);
+}
+
+/** True when this row’s place text is an alias both stops share (SKW 6 東龍島). */
+function rowHitsSharedAlias(row: KaitoSailRow, a: KaitoMatchStop, b: KaitoMatchStop): boolean {
+  const shared = sharedAliasTokens(a.id, b.id);
+  if (!shared.length) return false;
+  for (const place of kaitoPlaceTexts(row)) {
+    for (const alias of shared) {
+      if (placeHitsAlias(place, alias)) return true;
+    }
+  }
+  return false;
+}
+
 export function kaitoRowHitsStop(
   row: KaitoSailRow,
   stop: KaitoMatchStop | undefined,
@@ -122,7 +157,10 @@ export function kaitoRowHitsStop(
   const peers = serviceStops.length ? serviceStops : [stop];
   for (const other of peers) {
     if (other.id === stop.id) continue;
-    if (scoreRowAgainstStop(row, other) >= mine) return false;
+    const theirs = scoreRowAgainstStop(row, other);
+    if (theirs > mine) return false;
+    // Equal scores still refuse, unless both stops share this row’s alias.
+    if (theirs === mine && !rowHitsSharedAlias(row, stop, other)) return false;
   }
   return true;
 }

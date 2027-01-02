@@ -20,7 +20,7 @@ For each schedule row that is not a `note`:
 2. Collect place texts: `from`, the words before 開 in `raw`, and a parenthetical after 開出 (S 1 uses this to name the Aberdeen landing).
 3. Fold punctuation, strip `開…`, strip `@…`, strip a leading 由.
 4. Score that text against the pinned stop’s Chinese name, English name, and **that stop’s** aliases. A match is exact, “place contains stop token”, or “stop token contains place”, with a two-character Chinese / three-letter English minimum. There is **no** first-two-character heuristic.
-5. The row is used only if this stop’s score is **strictly higher** than every other stop on the same service. A tie (the same short label hitting two nearby piers) attaches to neither.
+5. The row is used only if this stop’s score is **strictly higher** than every other stop on the same service. A tie (the same short label hitting two nearby piers) attaches to neither — **except** when the tied stops share the same stop-id alias and the row’s place text is that alias. SKW 6’s two 東龍島 landings use this so both island piers show the island departures. A higher-scoring name still wins alone.
 
 Leftover `from` values copied from another route (often 馬料水 / 東平洲) still sit in `kaito.json`. The matcher also reads the `raw` label before 開, so those leftovers do not attach times unless they uniquely name a stop on **this** service. They currently do not.
 
@@ -30,7 +30,8 @@ Leftover `from` values copied from another route (often 馬料水 / 東平洲) s
 | --- | --- | --- | --- | --- |
 | `101351` | 筲箕灣避風塘十號梯台 / Shau Kei Wan Typhoon Shelter Landing No. 10 | 西灣河, Sai Wan Ho | SKW 9, SKW 6 | User-confirmed. TD boarding for both services is this landing. Route titles and 開出 columns say 西灣河 / Sai Wan Ho. One boat, two ends. This is **not** 太康街西灣河渡輪碼頭 (`101321`). |
 | `80000011` | 沙田七十七區梯台 / Shatin Area 77 Landing | 大水坑, Tai Shui Hang | TP 19 | TD boarding: 沙田77區梯台. Title, fare (“由大水坑登船”), and 開出 column: 大水坑 / Tai Shui Hang. Only Sha Tin-side stop on the service. This is **not** 大水坑碼頭（近聖母神樂院） (`101340`, Discovery Bay). |
-| `101352` | 東龍洲公眾碼頭 / Tung Lung Chau Public Pier | 東龍島, Tung Lung Island | SKW 7, SKW 6 | TD 開出 says 東龍島; stop GeoJSON says 東龍洲 (島 / 洲). SKW 7 has only this island pier, so the same wording is the public pier. Not applied to 東龍洲北碼頭 (`101327`). |
+| `101352` | 東龍洲公眾碼頭 / Tung Lung Chau Public Pier | 東龍島, Tung Lung Island | SKW 7, SKW 6 | TD 開出 says 東龍島; stop GeoJSON says 東龍洲 (島 / 洲). SKW 7 has only this island pier, so the same wording is the public pier. SKW 6 also lists 東龍洲北碼頭; that stop now shares this alias (see `101327`). |
+| `101327` | 東龍洲北碼頭 / Tung Lung Chau (North) Pier | 東龍島, Tung Lung Island | SKW 6 | Same 東龍島 開出 column as the public pier. PR 51 left this unmatched because the timetable never says 北. After a phone test on 2 Jan 2027 (16:20 HKT) showed three dashes here while the public pier showed 25 / 70, the user asked for the north pier to show the 東龍島 times. Shared-alias tie with `101352`; 西灣河 still stays on `101351`. |
 
 No other aliases were added.
 
@@ -125,9 +126,11 @@ Boarding: 筲箕灣避風塘十號梯台, 東龍洲公眾碼頭, 東龍洲北碼
 
 | Stop | Timetable labels | Before | After |
 | --- | --- | --- | --- |
-| `101351` 筲箕灣避風塘十號梯台 | 西灣河開出 | **No match** (西灣河 vs 筲箕灣) | Alias. Same landing as SKW 9 |
-| `101352` 東龍洲公眾碼頭 | 東龍島開出 | Matched via two-character 東龍 | Alias 東龍島 (島/洲). Same label as SKW 7’s only island pier |
-| `101327` 東龍洲北碼頭 | none | Also received 東龍島 times (too loose) | **Left unmatched.** Timetable never says 北. GeoJSON lists it as a third stop. Do not invent which island pier a generic 東龍島 clock belongs to besides the public pier already evidenced by SKW 7 |
+| `101351` 筲箕灣避風塘十號梯台 | 西灣河開出 | **No match** (西灣河 vs 筲箕灣) | Alias. Same landing as SKW 9. Unchanged in the north-pier follow-up: still 西灣河 only, not 東龍島 |
+| `101352` 東龍洲公眾碼頭 | 東龍島開出 | Matched via two-character 東龍 | Alias 東龍島 (島/洲). Same label as SKW 7’s only island pier. Still shows 東龍島 times after the north-pier follow-up |
+| `101327` 東龍洲北碼頭 | 東龍島開出 (shared column) | Also received 東龍島 times (too loose two-character 東龍) | **PR 51 left unmatched.** Timetable never says 北. GeoJSON lists it as a third stop; a generic 東龍島 clock was not copied onto a second island pier besides the public pier already evidenced by SKW 7. **Follow-up (2 Jan 2027):** a rider at this pier on SKW 6, direction 往筲箕灣避風塘十號, saw three dashes at 16:20 HKT while `101352` showed 25 and 70 (東龍島 16:45 / 17:30) and `101351` showed 25 (西灣河 16:45). The user asked for the north pier to show the 東龍島 departure times. Same alias as `101352`; shared-alias tie attaches to both island piers. 西灣河 is not attached here |
+
+Phone-test evidence is Saturday 2 January 2027, SKW 6 Saturday / Sunday / public-holiday clocks. No clocks were invented; the north pier now reads the same 東龍島 開出 row the public pier already used.
 
 ### SKW 7 三家村—東龍島 / Sam Ka Tsuen — Tung Lung Chau
 
@@ -136,7 +139,7 @@ Boarding: 三家村渡輪碼頭, 東龍洲公眾碼頭.
 | Stop | Timetable labels | Before | After |
 | --- | --- | --- | --- |
 | `101322` 三家村渡輪碼頭 | 三家村開出 | Matched via `raw` (leftover `from` 馬料水 ignored) | Unchanged |
-| `101352` 東龍洲公眾碼頭 | 東龍島開出 | Matched via 東龍 | Alias 東龍島, still this pier only |
+| `101352` 東龍洲公眾碼頭 | 東龍島開出 | Matched via 東龍 | Alias 東龍島, still this pier only (SKW 7 has no north pier) |
 
 ### SK 154 西貢—伙頭墳洲（晨曦會碼頭） / Sai Kung — Hap Mun Bay
 
@@ -228,7 +231,7 @@ A new parse of TD HTML should fill `from` from the 開出 header, not from a pre
 2. List every TD 開出 / 由…開 column (and 抵達 columns, separately).
 3. Run `npx tsx scripts/smoke-kaito-match.ts` and read the matrix.
 4. Add a **stop-id** alias only when boarding text, title, fare wording, or the official 開出 line shows the two names are the same landing. Put the evidence in this log.
-5. Do not alias a short district name (香港仔, 西灣河, 大水坑, 東龍島) onto two nearby piers.
-6. Do not copy terminal clocks onto an intermediate stop (TP 2 高流灣 is the example).
+5. Do not alias a short district name (香港仔, 西灣河, 大水坑, 東龍島) onto two nearby piers — unless the user has asked for that shared clock. SKW 6 東龍島 on both island piers is that exception.
+6. Do not copy terminal clocks onto an intermediate stop (TP 2 高流灣 is the example). SKW 6 東龍洲北碼頭 is a listed boarding pier sharing the island 開出 column, not this case.
 7. Do not treat 抵達 / 約 arrival cells as departures.
-8. If a label still ties two stops, leave both unmatched and record why — do not invent a winner.
+8. If a label still ties two stops that do **not** share that alias, leave both unmatched and record why — do not invent a winner. A shared stop-id alias (SKW 6 東龍島) attaches to both landings.

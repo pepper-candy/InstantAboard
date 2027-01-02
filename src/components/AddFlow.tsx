@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { mtrLineCode, mtrLineColors, mtrLineName, onRouteColor, routeColor } from "@/lib/colors";
 import { nameOf, t, towardLabel } from "@/lib/i18n";
@@ -38,13 +38,30 @@ export function AddFlow({
 }) {
   const { db, settings, origin } = useApp();
   const router = useRouter();
-  const [q, setQ] = useState("");
-  const value = query !== undefined ? query : q;
+  // Local text updates on the urgent path so a keystroke can paint before
+  // Board re-renders or the route list is filtered. `query` still applies
+  // when the tutorial (or anything else) sets it from outside.
+  const [q, setQ] = useState(query ?? "");
+  const deferredQuery = useDeferredValue(q);
+  const pendingFromInput = useRef<string | null>(null);
   const setValue = (next: string) => {
-    if (query !== undefined) onQueryChange?.(next);
-    else setQ(next);
+    setQ(next);
+    if (!onQueryChange) return;
+    pendingFromInput.current = next;
+    startTransition(() => {
+      onQueryChange(next);
+    });
   };
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (query === undefined) return;
+    if (pendingFromInput.current !== null) {
+      if (query === pendingFromInput.current) pendingFromInput.current = null;
+      return;
+    }
+    setQ(query);
+  }, [query]);
 
   useEffect(() => {
     if (requestFocus) inputRef.current?.focus({ preventScroll: true });
@@ -52,8 +69,8 @@ export function AddFlow({
   }, [requestFocus]);
 
   const results = useMemo(() => {
-    if (!db || value.trim().length < 1) return [];
-    const needle = value.trim();
+    if (!db || deferredQuery.trim().length < 1) return [];
+    const needle = deferredQuery.trim();
     const hits: Hit[] = [];
     for (const [id, route] of Object.entries(db.routeList)) {
       const company = primaryCompany(route);
@@ -86,7 +103,7 @@ export function AddFlow({
       (a, b) => mtrRank(a) - mtrRank(b) || a.score - b.score || labelOf(a).localeCompare(labelOf(b)),
     );
     return hits.slice(0, 50);
-  }, [db, value, origin]);
+  }, [db, deferredQuery, origin]);
 
   const groups = useMemo(() => {
     const map = new Map<string, RouteHit[]>();
@@ -162,7 +179,7 @@ export function AddFlow({
             className="search"
             type="search"
             data-tut="search"
-            value={value}
+            value={q}
             onChange={(e) => setValue(e.target.value)}
             placeholder={t(settings.lang, "Search any route", "搜尋任何路線")}
             aria-label={t(settings.lang, "Route", "路線")}

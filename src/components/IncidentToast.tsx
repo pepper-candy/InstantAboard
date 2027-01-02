@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useIncidents } from "@/hooks/useIncidents";
 import { t } from "@/lib/i18n";
 import {
   incidentBody,
+  incidentHeading,
   incidentPosted,
   incidentSourceLabel,
   incidentTitle,
+  latestIncident,
   type Incident,
 } from "@/lib/incidents";
 import { loadIncidentReadIds, saveIncidentReadIds } from "@/lib/storage";
@@ -17,14 +19,20 @@ import { IconAlert } from "./Icons";
 
 const FADE_MS = 280;
 const LONG_LIST = 4;
+const MAP_INSET = 12;
+
+type ToastFit = "street" | "heading" | "icon";
 
 export function IncidentToast({ lang, visible = true }: { lang: Lang; visible?: boolean }) {
   const items = useIncidents();
+  const btnRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState(false);
   const [hiding, setHiding] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [readIds, setReadIds] = useState<string[]>([]);
+  const [fit, setFit] = useState<ToastFit>("heading");
+  const [toastMaxWidth, setToastMaxWidth] = useState<number | undefined>(undefined);
 
   useEffect(() => {
     setMounted(true);
@@ -51,14 +59,61 @@ export function IncidentToast({ lang, visible = true }: { lang: Lang; visible?: 
     const seen = new Set(readIds);
     return items.filter((item) => !seen.has(item.id));
   }, [items, readIds]);
-  const iconOnly = items.length > 0 && unread.length === 0;
-  const first = unread[0] ?? items[0];
+  const allRead = items.length > 0 && unread.length === 0;
+  const first = latestIncident(unread) ?? latestIncident(items);
   const extra = Math.max(0, unread.length - 1);
-  const label = first
-    ? extra
-      ? `${incidentTitle(lang, first)} · +${extra}`
-      : incidentTitle(lang, first)
+  const headingLabel = first
+    ? toastCopy(incidentHeading(lang, first), extra)
     : t(lang, "Traffic news", "交通消息");
+  const streetLabel = first
+    ? toastCopy(incidentTitle(lang, first), extra)
+    : headingLabel;
+  const iconOnly = allRead || fit === "icon";
+  const label = fit === "street" ? streetLabel : headingLabel;
+
+  useLayoutEffect(() => {
+    const btn = btnRef.current;
+    if (!btn || allRead || !visible || !shown) {
+      setFit("heading");
+      setToastMaxWidth(undefined);
+      return;
+    }
+
+    const update = () => {
+      const avail = availableToastWidth(btn);
+      setToastMaxWidth(avail ?? undefined);
+      setFit(pickToastFit(btn, streetLabel, headingLabel, avail));
+    };
+
+    update();
+    const tools = btn.closest(".map-tools");
+    const map = tools?.parentElement;
+    const ro = new ResizeObserver(update);
+    const watch = (el: Element | null | undefined) => {
+      if (el instanceof HTMLElement) ro.observe(el);
+    };
+    watch(map);
+    watch(tools);
+    let mo: MutationObserver | null = null;
+    if (tools instanceof HTMLElement) {
+      for (const child of tools.children) {
+        if (child !== btn) watch(child);
+      }
+      mo = new MutationObserver(() => {
+        for (const child of tools.children) {
+          if (child !== btn) watch(child);
+        }
+        update();
+      });
+      mo.observe(tools, { childList: true });
+    }
+    window.addEventListener("resize", update);
+    return () => {
+      ro.disconnect();
+      mo?.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [headingLabel, streetLabel, allRead, shown, visible]);
 
   const markRead = () => {
     const next = [...new Set([...readIds, ...items.map((item) => item.id)])];
@@ -73,13 +128,15 @@ export function IncidentToast({ lang, visible = true }: { lang: Lang; visible?: 
     <>
       {shown && visible ? (
         <button
+          ref={btnRef}
           type="button"
           className={`incident-btn${hiding ? " is-out" : ""}${iconOnly ? " is-icon" : ""}`}
+          style={iconOnly || toastMaxWidth == null ? undefined : { maxWidth: toastMaxWidth }}
           onClick={() => setOpen(true)}
           aria-label={
-            iconOnly
+            allRead
               ? t(lang, "Special traffic news", "特別交通消息")
-              : `${label}. ${t(lang, "Special traffic news", "特別交通消息")}`
+              : `${streetLabel}. ${t(lang, "Special traffic news", "特別交通消息")}`
           }
         >
           <IconAlert className="icon-md" />
@@ -127,7 +184,12 @@ function IncidentPanel({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="watch-update-head">
-          <h2 id="incident-panel-title">{t(lang, "What's happening", "最新交通消息")}</h2>
+          <div className="watch-update-head-row">
+            <h2 id="incident-panel-title">{t(lang, "What's happening", "最新交通消息")}</h2>
+            <button type="button" className="update-map-toast-btn" onClick={onRead}>
+              {t(lang, "Mark as read", "標記為已讀")}
+            </button>
+          </div>
           {count ? <p className="incident-count">{count}</p> : null}
         </div>
         <div className={`watch-update-list${many ? " is-long" : ""}`}>
@@ -149,17 +211,69 @@ function IncidentPanel({
             })
           )}
         </div>
-        <p className="incident-credit">
-          {t(
-            lang,
-            "Sources: Transport Department Special Traffic News; MTR (DATA.GOV.HK).",
-            "來源：運輸署特別交通消息；港鐵（DATA.GOV.HK）。",
-          )}
-        </p>
-        <button type="button" className="update-map-toast-btn" onClick={onRead}>
-          {t(lang, "Mark as read", "標記為已讀")}
-        </button>
       </div>
     </div>
   );
+}
+
+function toastCopy(base: string, extra: number): string {
+  return extra ? `${base} +${extra}` : base;
+}
+
+function pickToastFit(
+  btn: HTMLButtonElement,
+  streetLabel: string,
+  headingLabel: string,
+  avail: number | null,
+): ToastFit {
+  if (avail == null) return "heading";
+  const streetW = measureToastLabel(btn, streetLabel);
+  if (streetW <= avail) return "street";
+  const headingW =
+    streetLabel === headingLabel ? streetW : measureToastLabel(btn, headingLabel);
+  if (headingW <= avail) return "heading";
+  // Last stop: keep the 48px circle even if it still does not fit.
+  return "icon";
+}
+
+function availableToastWidth(btn: HTMLElement): number | null {
+  const tools = btn.closest(".map-tools");
+  if (!(tools instanceof HTMLElement)) return null;
+  const map = tools.parentElement;
+  if (!(map instanceof HTMLElement)) return null;
+  const gap = Number.parseFloat(getComputedStyle(tools).gap) || 8;
+  const right = Number.parseFloat(getComputedStyle(tools).right) || MAP_INSET;
+  let reserved = 0;
+  let n = 0;
+  for (const child of tools.children) {
+    if (child === btn) continue;
+    reserved += (child as HTMLElement).getBoundingClientRect().width;
+    n += 1;
+  }
+  reserved += gap * n;
+  const width = Math.floor(map.getBoundingClientRect().width - MAP_INSET - right - reserved);
+  return Number.isFinite(width) ? Math.max(0, width) : null;
+}
+
+function measureToastLabel(btn: HTMLButtonElement, label: string): number {
+  const clone = btn.cloneNode(true) as HTMLButtonElement;
+  clone.removeAttribute("style");
+  clone.style.position = "fixed";
+  clone.style.left = "-9999px";
+  clone.style.top = "0";
+  clone.style.width = "auto";
+  clone.style.maxWidth = "none";
+  clone.style.visibility = "hidden";
+  clone.style.pointerEvents = "none";
+  clone.classList.remove("is-icon", "is-out");
+  const copy = clone.querySelector(".incident-btn-copy");
+  if (copy instanceof HTMLElement) {
+    copy.style.maxWidth = "none";
+    copy.style.overflow = "visible";
+    copy.textContent = label;
+  }
+  document.body.appendChild(clone);
+  const width = clone.getBoundingClientRect().width;
+  clone.remove();
+  return width;
 }

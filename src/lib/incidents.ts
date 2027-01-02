@@ -8,6 +8,8 @@ export type Incident = {
   source: IncidentSource;
   heading: { en: string; zh: string };
   body: { en: string; zh: string };
+  /** Title location. Prefer LOCATION_* over DIRECTION_*. */
+  location?: { en: string; zh: string };
   at: string | null;
 };
 
@@ -31,17 +33,24 @@ function parseTdXml(xml: string): Incident[] {
     const id = tag(node, "ID") || tag(node, "INCIDENT_NUMBER");
     const headingEn = tag(node, "INCIDENT_HEADING_EN") || tag(node, "INCIDENT_DETAIL_EN");
     const headingZh = tag(node, "INCIDENT_HEADING_CN") || tag(node, "INCIDENT_DETAIL_CN");
-    const locEn = [tag(node, "LOCATION_EN"), tag(node, "DIRECTION_EN")].filter(Boolean).join(" · ");
-    const locZh = [tag(node, "LOCATION_CN"), tag(node, "DIRECTION_CN")].filter(Boolean).join(" · ");
+    const locationEn = tag(node, "LOCATION_EN");
+    const locationZh = tag(node, "LOCATION_CN");
+    const directionEn = tag(node, "DIRECTION_EN");
+    const directionZh = tag(node, "DIRECTION_CN");
+    const locEn = [locationEn, directionEn].filter(Boolean).join(" · ");
+    const locZh = [locationZh, directionZh].filter(Boolean).join(" · ");
     const bodyEn = [tag(node, "CONTENT_EN"), locEn].filter(Boolean).join("\n");
     const bodyZh = [tag(node, "CONTENT_CN"), locZh].filter(Boolean).join("\n");
     if (!id || (!bodyEn && !bodyZh && !headingEn && !headingZh)) return [];
+    const titleLocEn = locationEn || locationZh || directionEn || directionZh;
+    const titleLocZh = locationZh || locationEn || directionZh || directionEn;
     return [
       {
         id: `td:${id}`,
         source: "td" as const,
         heading: { en: headingEn || "Special traffic news", zh: headingZh || "特別交通消息" },
         body: { en: bodyEn || headingEn, zh: bodyZh || headingZh },
+        ...(titleLocEn || titleLocZh ? { location: { en: titleLocEn, zh: titleLocZh } } : {}),
         at: tag(node, "ANNOUNCEMENT_DATE") || null,
       },
     ];
@@ -109,8 +118,18 @@ export async function fetchIncidents(): Promise<Incident[]> {
   return [...mtr, ...td];
 }
 
-export function incidentTitle(lang: Lang, item: Incident): string {
+export function incidentHeading(lang: Lang, item: Incident): string {
   return lang === "zh" ? item.heading.zh || item.heading.en : item.heading.en || item.heading.zh;
+}
+
+export function incidentTitle(lang: Lang, item: Incident): string {
+  const heading = incidentHeading(lang, item);
+  const location = item.location
+    ? lang === "zh"
+      ? item.location.zh || item.location.en
+      : item.location.en || item.location.zh
+    : "";
+  return location ? `${heading} - ${location}` : heading;
 }
 
 export function incidentBody(lang: Lang, item: Incident): string {
@@ -143,6 +162,28 @@ function parseIncidentAt(raw: string): Date | null {
     if (!Number.isNaN(stamp)) return new Date(stamp);
   }
   return null;
+}
+
+function incidentAtMs(at: string | null): number | null {
+  if (!at) return null;
+  const date = parseIncidentAt(at);
+  return date ? date.getTime() : null;
+}
+
+/** Newest posted notice. Dated items beat undated; undated keep original order. */
+export function latestIncident(items: Incident[]): Incident | undefined {
+  if (items.length === 0) return undefined;
+  let best: Incident | undefined;
+  let bestMs = -Infinity;
+  for (const item of items) {
+    const ms = incidentAtMs(item.at);
+    if (ms == null) continue;
+    if (!best || ms > bestMs) {
+      best = item;
+      bestMs = ms;
+    }
+  }
+  return best ?? items[0];
 }
 
 /** Posted time from TD `ANNOUNCEMENT_DATE`. Returns null when `at` is missing or unparseable. */

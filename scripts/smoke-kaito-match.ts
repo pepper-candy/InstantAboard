@@ -53,10 +53,41 @@ assert("SKW 9 將軍澳 → 80000020", clocksOf(hits(skw9, "80000020")).includes
 assert("SKW 9 80000020 does not get 西灣河 09:30", !clocksOf(hits(skw9, "80000020")).includes("09:30"));
 
 const skw6 = svc("SKW 6");
-assert("SKW 6 西灣河 → 101351", clocksOf(hits(skw6, "101351")).includes("09:00"));
-assert("SKW 6 東龍島 → 101352", clocksOf(hits(skw6, "101352")).includes("09:45"));
-assert("SKW 6 北碼頭 stays unmatched", clocksOf(hits(skw6, "101327")).length === 0);
-assert("SKW 6 leftover 馬料水/東平洲 from does not steal TKO/SKW 9 piers", hits(skw6, "101351").every((row) => kaitoPlaceTexts(row).some((t) => t.includes("西灣河"))));
+const skw6SaiWan = clocksOf(hits(skw6, "101351"));
+const skw6Public = clocksOf(hits(skw6, "101352"));
+const skw6North = clocksOf(hits(skw6, "101327"));
+assert("SKW 6 西灣河 → 101351", skw6SaiWan.includes("09:00") && skw6SaiWan.includes("13:30") && skw6SaiWan.includes("16:45"));
+assert("SKW 6 東龍島 → 101352", skw6Public.includes("09:45") && skw6Public.includes("16:00") && skw6Public.includes("17:30"));
+assert("SKW 6 東龍島 → 101327 北碼頭", skw6North.includes("09:45") && skw6North.includes("16:00") && skw6North.includes("17:30"));
+assert("SKW 6 北碼頭 does not get 西灣河-only 09:00 / 13:30 / 15:15", !skw6North.includes("09:00") && !skw6North.includes("13:30") && !skw6North.includes("15:15"));
+assert("SKW 6 公眾碼頭 does not get 西灣河-only 09:00 / 13:30 / 15:15", !skw6Public.includes("09:00") && !skw6Public.includes("13:30") && !skw6Public.includes("15:15"));
+assert("SKW 6 筲箕灣 does not get 東龍島-only 14:30 / 16:00 / 17:30", !skw6SaiWan.includes("14:30") && !skw6SaiWan.includes("16:00") && !skw6SaiWan.includes("17:30"));
+assert(
+  "SKW 6 leftover 馬料水/東平洲 from does not steal TKO/SKW 9 piers",
+  hits(skw6, "101351").every((row) => kaitoPlaceTexts(row).some((t) => t.includes("西灣河"))),
+);
+assert(
+  "SKW 6 東龍島 rows hit both island piers only",
+  hits(skw6, "101327").every((row) => kaitoPlaceTexts(row).some((t) => t.includes("東龍島"))) &&
+    hits(skw6, "101352").every((row) => kaitoPlaceTexts(row).some((t) => t.includes("東龍島"))),
+);
+
+const aberdeenStops: KaitoMatchStop[] = [
+  { id: "101332", name: { zh: "香港仔海濱公眾登岸梯級", en: "Aberdeen Promenade Public Landing" } },
+  { id: "101333", name: { zh: "香港仔魚類批發市場街渡碼頭", en: "Aberdeen Fish Market Pier" } },
+];
+const genericAberdeen: KaitoSailRow = {
+  type: "clocks",
+  day: { raw: "", days: [0], holiday: false, excludeHoliday: false, onDemand: false },
+  from: "香港仔",
+  times: ["07:00"],
+  raw: "香港仔開出",
+};
+assert(
+  "generic 香港仔 still ties neither Aberdeen landing",
+  !kaitoRowHitsStop(genericAberdeen, aberdeenStops[0], aberdeenStops) &&
+    !kaitoRowHitsStop(genericAberdeen, aberdeenStops[1], aberdeenStops),
+);
 
 const s1 = svc("S 1");
 const promenade = hits(s1, "101332");

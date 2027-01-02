@@ -30,6 +30,7 @@ const OVERPASS = [
 const WAYS_CACHE = path.join(CACHE, "hk-rail-ways.json");
 const WAYS_SNAPSHOT = path.join(ROOT, "scripts", "data", "hk-rail-ways.json");
 const TRAM_WAYS_CACHE = path.join(CACHE, "hk-tram-ways.json");
+const TRAM_WAYS_SNAPSHOT = path.join(ROOT, "scripts", "data", "hk-tram-ways.json");
 const TRAM_PACK = path.join(ROOT, "public", "data", "tram.json");
 const RAIL_QUERY = `[out:json][timeout:90];(way["railway"="subway"](22.14,113.82,22.56,114.45);way["railway"="light_rail"](22.14,113.82,22.56,114.45);way["railway"="rail"](22.14,113.82,22.56,114.45););out geom;`;
 const TRAM_QUERY = `[out:json][timeout:90];(way["railway"="tram"](22.25,114.12,22.30,114.24););out geom;`;
@@ -762,7 +763,7 @@ async function readWaysFile(file: string): Promise<Way[] | null> {
 
 async function loadWays(): Promise<Way[]> {
   const rail = await loadNamedWays(WAYS_CACHE, WAYS_SNAPSHOT, RAIL_QUERY);
-  const tram = await loadNamedWays(TRAM_WAYS_CACHE, null, TRAM_QUERY);
+  const tram = await loadNamedWays(TRAM_WAYS_CACHE, TRAM_WAYS_SNAPSHOT, TRAM_QUERY);
   return [...rail, ...tram];
 }
 

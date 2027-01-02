@@ -1,5 +1,12 @@
 "use client";
 
+/**
+ * Tram home list station card — same tap map as MTR:
+ *   ⇄ only           → swap direction
+ *   orange header    → collapse/expand (one station always selected)
+ *   line body        → RouteDetail
+ *   ⓘ hours          → hours panel (does not collapse)
+ */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatDistance } from "@/lib/geo";
 import { nameOf, t, towardLabel } from "@/lib/i18n";
@@ -9,6 +16,10 @@ import { IconChevron, IconSwapDir, IconTram } from "./Icons";
 import { MtrHoursButton } from "./MtrHours";
 import { useApp } from "./Providers";
 import { TramHoursPanel, useTramHoursData } from "./TramHours";
+
+function isTramFocusId(id: string | null | undefined): id is string {
+  return Boolean(id && id.startsWith("tram:"));
+}
 
 export function TramBoard({
   focusedId = null,
@@ -24,29 +35,35 @@ export function TramBoard({
 }) {
   const { db, settings, origin } = useApp();
   const stations = useMemo(() => nearbyTramStops(db, origin), [db, origin]);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const lastFocus = useRef(focusedId);
+  // chosenId = selected station (always one when list non-empty); expanded = line body open.
+  // Split so collapsing never clears selection / jumps via firstId fallback.
+  const [chosenId, setChosenId] = useState<string | null>(focusedId);
+  const [expanded, setExpanded] = useState(true);
+  const focusedRef = useRef(focusedId);
+  focusedRef.current = focusedId;
 
   useEffect(() => {
     if (stations.length === 0) {
-      setOpenId(null);
+      setChosenId(null);
       return;
     }
     const ids = new Set(stations.map((station) => `tram:${station.stopId}`));
     const first = `tram:${stations[0].stopId}`;
-    setOpenId((cur) => (cur && ids.has(cur) ? cur : first));
+    const focus = focusedRef.current;
+    setChosenId((cur) => (cur && ids.has(cur) ? cur : focus && ids.has(focus) ? focus : first));
   }, [stations]);
 
   useEffect(() => {
-    if (focusedId && focusedId !== lastFocus.current) setOpenId(focusedId);
-    lastFocus.current = focusedId;
+    if (!isTramFocusId(focusedId)) return;
+    setChosenId(focusedId);
+    setExpanded(true);
   }, [focusedId]);
 
   if (!db) return <Skeleton />;
   if (stations.length === 0) return <p className="muted">{t(settings.lang, "Tram", "電車")}</p>;
 
   const firstId = stations[0] ? `tram:${stations[0].stopId}` : null;
-  const shownId = squeeze ? null : openId ?? firstId;
+  const selectedId = (isTramFocusId(chosenId) ? chosenId : null) ?? firstId;
 
   return (
     <div className="stack">
@@ -54,14 +71,30 @@ export function TramBoard({
         <TramStationCard
           key={station.stopId}
           station={station}
-          open={shownId === `tram:${station.stopId}`}
+          open={!squeeze && selectedId === `tram:${station.stopId}` && expanded}
           lang={settings.lang}
-          onToggle={() => {
+          onHeaderToggle={() => {
             if (squeeze) return;
             const id = `tram:${station.stopId}`;
-            const next = openId !== id;
-            setOpenId(next ? id : null);
-            if (next) onFocus?.({ id, lat: station.lat, lng: station.lng });
+            if (selectedId === id) {
+              if (expanded) {
+                setExpanded(false);
+                return;
+              }
+              setExpanded(true);
+              onFocus?.({ id, lat: station.lat, lng: station.lng });
+              return;
+            }
+            setChosenId(id);
+            setExpanded(true);
+            onFocus?.({ id, lat: station.lat, lng: station.lng });
+          }}
+          onEnsureExpanded={() => {
+            if (squeeze) return;
+            const id = `tram:${station.stopId}`;
+            setChosenId(id);
+            setExpanded(true);
+            onFocus?.({ id, lat: station.lat, lng: station.lng });
           }}
           onOpen={onOpen}
         />
@@ -74,13 +107,15 @@ function TramStationCard({
   station,
   open,
   lang,
-  onToggle,
+  onHeaderToggle,
+  onEnsureExpanded,
   onOpen,
 }: {
   station: TramStation;
   open: boolean;
   lang: Lang;
-  onToggle: () => void;
+  onHeaderToggle: () => void;
+  onEnsureExpanded: () => void;
   onOpen?: (pin: Pin) => void;
 }) {
   const { db } = useApp();
@@ -92,9 +127,19 @@ function TramStationCard({
       className={`card peek-card mtr-station${open ? " is-on" : ""}`}
       data-place-id={`tram:${station.stopId}`}
       aria-expanded={open}
-      onClick={onToggle}
     >
-      <div className="card-top tight mtr-station-head">
+      <div
+        className="card-top tight mtr-station-head"
+        role="button"
+        tabIndex={0}
+        onClick={onHeaderToggle}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            onHeaderToggle();
+          }
+        }}
+      >
         <span className="mtr-drop" aria-hidden="true">
           <IconChevron className="icon-md" />
         </span>
@@ -106,7 +151,8 @@ function TramStationCard({
             onToggle={() => {
               const next = !hoursOpen;
               setHoursOpen(next);
-              if (next && !open) onToggle();
+              // ⓘ never collapses; only expands body when opening hours on a collapsed card.
+              if (next && !open) onEnsureExpanded();
             }}
           />
         </span>
@@ -171,40 +217,24 @@ function TramLineRow({
         });
       }}
     >
-      <div
-        className={`card-top${canFlip ? " can-swap" : ""}`}
-        role={canFlip ? "button" : undefined}
-        tabIndex={canFlip ? 0 : undefined}
-        aria-label={swapHint ?? (canFlip ? (lang === "zh" ? "轉換方向" : "Switch direction") : undefined)}
-        onClick={
-          canFlip
-            ? (event) => {
-                event.stopPropagation();
-                setDir((cur) => (cur === "OUT" ? "IN" : "OUT"));
-              }
-            : undefined
-        }
-        onKeyDown={
-          canFlip
-            ? (event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  setDir((cur) => (cur === "OUT" ? "IN" : "OUT"));
-                }
-              }
-            : undefined
-        }
-      >
+      <div className="card-top">
         <IconTram className="kind-tram" />
         <div className="card-meta">
           <div className="dest">{towardLabel(lang, active?.dest ?? line.dest)}</div>
           {swapHint ? <div className="stop">{swapHint}</div> : null}
         </div>
         {canFlip ? (
-          <span className="dir-swap" aria-hidden>
+          <button
+            type="button"
+            className="dir-swap"
+            aria-label={swapHint ?? (lang === "zh" ? "轉換方向" : "Switch direction")}
+            onClick={(event) => {
+              event.stopPropagation();
+              setDir((cur) => (cur === "OUT" ? "IN" : "OUT"));
+            }}
+          >
             <IconSwapDir className="icon-md" />
-          </span>
+          </button>
         ) : null}
       </div>
     </div>

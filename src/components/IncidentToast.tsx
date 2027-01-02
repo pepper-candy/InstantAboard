@@ -21,6 +21,8 @@ const FADE_MS = 280;
 const LONG_LIST = 4;
 const MAP_INSET = 12;
 
+type ToastFit = "street" | "heading" | "icon";
+
 export function IncidentToast({ lang, visible = true }: { lang: Lang; visible?: boolean }) {
   const items = useIncidents();
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -29,7 +31,7 @@ export function IncidentToast({ lang, visible = true }: { lang: Lang; visible?: 
   const [hiding, setHiding] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [readIds, setReadIds] = useState<string[]>([]);
-  const [showStreet, setShowStreet] = useState(false);
+  const [fit, setFit] = useState<ToastFit>("heading");
   const [toastMaxWidth, setToastMaxWidth] = useState<number | undefined>(undefined);
 
   useEffect(() => {
@@ -57,7 +59,7 @@ export function IncidentToast({ lang, visible = true }: { lang: Lang; visible?: 
     const seen = new Set(readIds);
     return items.filter((item) => !seen.has(item.id));
   }, [items, readIds]);
-  const iconOnly = items.length > 0 && unread.length === 0;
+  const allRead = items.length > 0 && unread.length === 0;
   const first = latestIncident(unread) ?? latestIncident(items);
   const extra = Math.max(0, unread.length - 1);
   const headingLabel = first
@@ -66,12 +68,13 @@ export function IncidentToast({ lang, visible = true }: { lang: Lang; visible?: 
   const streetLabel = first
     ? toastCopy(incidentTitle(lang, first), extra)
     : headingLabel;
-  const label = showStreet ? streetLabel : headingLabel;
+  const iconOnly = allRead || fit === "icon";
+  const label = fit === "street" ? streetLabel : headingLabel;
 
   useLayoutEffect(() => {
     const btn = btnRef.current;
-    if (!btn || iconOnly || !visible || !shown) {
-      setShowStreet(false);
+    if (!btn || allRead || !visible || !shown) {
+      setFit("heading");
       setToastMaxWidth(undefined);
       return;
     }
@@ -79,25 +82,38 @@ export function IncidentToast({ lang, visible = true }: { lang: Lang; visible?: 
     const update = () => {
       const avail = availableToastWidth(btn);
       setToastMaxWidth(avail ?? undefined);
-      if (!avail || streetLabel === headingLabel) {
-        setShowStreet(streetLabel === headingLabel);
-        return;
-      }
-      setShowStreet(measureToastLabel(btn, streetLabel) <= avail);
+      setFit(pickToastFit(btn, streetLabel, headingLabel, avail));
     };
 
     update();
     const tools = btn.closest(".map-tools");
     const map = tools?.parentElement;
     const ro = new ResizeObserver(update);
-    if (map instanceof HTMLElement) ro.observe(map);
-    if (tools instanceof HTMLElement) ro.observe(tools);
+    const watch = (el: Element | null) => {
+      if (el instanceof HTMLElement) ro.observe(el);
+    };
+    watch(map);
+    watch(tools);
+    let mo: MutationObserver | null = null;
+    if (tools instanceof HTMLElement) {
+      for (const child of tools.children) {
+        if (child !== btn) watch(child);
+      }
+      mo = new MutationObserver(() => {
+        for (const child of tools.children) {
+          if (child !== btn) watch(child);
+        }
+        update();
+      });
+      mo.observe(tools, { childList: true });
+    }
     window.addEventListener("resize", update);
     return () => {
       ro.disconnect();
+      mo?.disconnect();
       window.removeEventListener("resize", update);
     };
-  }, [headingLabel, streetLabel, iconOnly, shown, visible]);
+  }, [headingLabel, streetLabel, allRead, shown, visible]);
 
   const markRead = () => {
     const next = [...new Set([...readIds, ...items.map((item) => item.id)])];
@@ -118,9 +134,9 @@ export function IncidentToast({ lang, visible = true }: { lang: Lang; visible?: 
           style={iconOnly || toastMaxWidth == null ? undefined : { maxWidth: toastMaxWidth }}
           onClick={() => setOpen(true)}
           aria-label={
-            iconOnly
+            allRead
               ? t(lang, "Special traffic news", "特別交通消息")
-              : `${label}. ${t(lang, "Special traffic news", "特別交通消息")}`
+              : `${streetLabel}. ${t(lang, "Special traffic news", "特別交通消息")}`
           }
         >
           <IconAlert className="icon-md" />
@@ -204,6 +220,22 @@ function toastCopy(base: string, extra: number): string {
   return extra ? `${base} +${extra}` : base;
 }
 
+function pickToastFit(
+  btn: HTMLButtonElement,
+  streetLabel: string,
+  headingLabel: string,
+  avail: number | null,
+): ToastFit {
+  if (avail == null) return "heading";
+  const streetW = measureToastLabel(btn, streetLabel);
+  if (streetW <= avail) return "street";
+  const headingW =
+    streetLabel === headingLabel ? streetW : measureToastLabel(btn, headingLabel);
+  if (headingW <= avail) return "heading";
+  // Last stop: keep the 48px circle even if it still does not fit.
+  return "icon";
+}
+
 function availableToastWidth(btn: HTMLElement): number | null {
   const tools = btn.closest(".map-tools");
   if (!(tools instanceof HTMLElement)) return null;
@@ -220,7 +252,7 @@ function availableToastWidth(btn: HTMLElement): number | null {
   }
   reserved += gap * n;
   const width = Math.floor(map.getBoundingClientRect().width - MAP_INSET - right - reserved);
-  return width > 0 ? width : null;
+  return Number.isFinite(width) ? Math.max(0, width) : null;
 }
 
 function measureToastLabel(btn: HTMLButtonElement, label: string): number {
@@ -240,8 +272,7 @@ function measureToastLabel(btn: HTMLButtonElement, label: string): number {
     copy.style.overflow = "visible";
     copy.textContent = label;
   }
-  const host = btn.parentElement ?? document.body;
-  host.appendChild(clone);
+  document.body.appendChild(clone);
   const width = clone.getBoundingClientRect().width;
   clone.remove();
   return width;
